@@ -11,7 +11,7 @@ interface CourseDropdownProps {
   onSelectCourse: (courseId: Course['_id'] | null) => void
   onAddCourse?: (name: string) => void
   savingDraft?: boolean
-  onResumeDraft?: () => void
+  draftAction?: { label: string; onSelect: () => void }
   disabled?: boolean
   allowClear?: boolean
   detail?: (course: Course) => string
@@ -24,7 +24,7 @@ export function CourseDropdown({
   onSelectCourse,
   onAddCourse,
   savingDraft,
-  onResumeDraft,
+  draftAction,
   disabled,
   allowClear = true,
   detail,
@@ -219,18 +219,18 @@ export function CourseDropdown({
           )}
           {onAddCourse && (
             <div className={namingCourse ? undefined : 'mt-1 border-t pt-1'}>
-              {onResumeDraft && !search && (
+              {draftAction && !search && (
                 <Button
                   variant="ghost"
                   className="course-action"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     closeDropdown()
-                    onResumeDraft()
+                    draftAction.onSelect()
                   }}
                 >
                   <FilePenLine aria-hidden="true" />
-                  Resume draft
+                  {draftAction.label}
                 </Button>
               )}
               <Button

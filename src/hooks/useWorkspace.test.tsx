@@ -37,17 +37,17 @@ vi.mock('convex/react', () => ({
     send(getFunctionName(ref), args),
 }))
 
-it('starts a new guest with an empty gradebook', () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  const root = createRoot(document.createElement('div'))
+describe('guest workspaces', () => {
+  const key = 'gradeTracker.local.v1'
+  let root: Root
+  let workspace: ReturnType<typeof useWorkspace>
   function Consumer() {
-    const workspace = useWorkspace()
-    expect(workspace.courses).toEqual([])
-    expect(workspace.semesters).toEqual([])
-    expect(workspace.grades).toEqual([])
+    workspace = useWorkspace()
     return null
   }
-  try {
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    root = createRoot(document.createElement('div'))
     act(() =>
       root.render(
         <LocalWorkspace>
@@ -55,11 +55,48 @@ it('starts a new guest with an empty gradebook', () => {
         </LocalWorkspace>,
       ),
     )
-  } finally {
+  })
+  afterEach(() => {
     act(() => root.unmount())
     localStorage.clear()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
-  }
+  })
+
+  it('starts empty without writing any guest data', () => {
+    expect(workspace.courses).toEqual([])
+    expect(workspace.semesters).toEqual([])
+    expect(workspace.grades).toEqual([])
+    expect(localStorage.getItem(key)).toBeNull()
+  })
+
+  it('preserves edits made in another tab even before the storage event arrives', async () => {
+    localStorage.setItem(key, JSON.stringify(data))
+    await act(async () => {
+      await workspace.saveCourse({ name: 'New' })
+    })
+    expect(workspace.courses).toHaveLength(3)
+    expect(JSON.parse(localStorage.getItem(key)!).grades).toEqual(data.grades)
+    localStorage.setItem(key, JSON.stringify(data))
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key }))
+    })
+    expect(workspace.courses).toEqual(data.courses)
+  })
+
+  it('retries failed changes on top of newer edits from another tab', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('Storage full')
+    })
+    await act(async () => {
+      await workspace.saveCourse({ name: 'New' })
+    })
+    expect(workspace.retry).toBeDefined()
+    localStorage.setItem(key, JSON.stringify(data))
+    act(() => workspace.retry?.())
+    expect(workspace.retry).toBeUndefined()
+    expect(workspace.courses.map((c) => c.name)).toEqual(['New', 'a', 'b'])
+  })
 })
 
 describe('cloud grade edits', () => {

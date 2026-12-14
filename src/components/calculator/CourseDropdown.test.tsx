@@ -194,19 +194,22 @@ describe('CourseDropdown', () => {
     expect(onSelectCourse).not.toHaveBeenCalled()
   })
 
-  it('resumes a draft without changing or creating a saved course', () => {
-    const onResumeDraft = vi.fn()
-    const onAddCourse = vi.fn()
-    render({ onResumeDraft, onAddCourse, allowClear: false })
-    open()
-    const resume = container.querySelector<HTMLButtonElement>('.course-action')!
-    expect(resume.textContent).toBe('Resume draft')
-    act(() => resume.click())
-    expect(onResumeDraft).toHaveBeenCalledOnce()
-    expect(onSelectCourse).not.toHaveBeenCalled()
-    expect(onAddCourse).not.toHaveBeenCalled()
-    expect(container.querySelector('input')).toBeNull()
-  })
+  it.each(['New calculation', 'Resume draft'])(
+    'opens %s without changing or creating a course',
+    (label) => {
+      const onResumeDraft = vi.fn()
+      const onAddCourse = vi.fn()
+      render({ draftAction: { label, onSelect: onResumeDraft }, onAddCourse, allowClear: false })
+      open()
+      const resume = container.querySelector<HTMLButtonElement>('.course-action')!
+      expect(resume.textContent).toBe(label)
+      act(() => resume.click())
+      expect(onResumeDraft).toHaveBeenCalledOnce()
+      expect(onSelectCourse).not.toHaveBeenCalled()
+      expect(onAddCourse).not.toHaveBeenCalled()
+      expect(container.querySelector('input')).toBeNull()
+    },
+  )
 
   it('does not open when disabled', () => {
     render({ disabled: true })

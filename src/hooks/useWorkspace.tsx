@@ -51,22 +51,39 @@ function readLocal(): Workspace {
 }
 
 export function LocalWorkspace({ children }: { children: ReactNode }) {
-  const [data, setData] = useState(readLocal)
+  const [data, setSnapshot] = useState(readLocal)
   const [error, setError] = useState(false)
-  function persist(snapshot: Workspace) {
+  type LocalEdit = (prev: Workspace) => Workspace
+  const unsaved = useRef<LocalEdit[]>([])
+
+  function latest() {
+    return unsaved.current.reduce((snapshot, apply) => apply(snapshot), readLocal())
+  }
+
+  // Apply each edit to the latest saved workspace, including changes from other tabs.
+  function persist(edit?: LocalEdit) {
+    if (edit) unsaved.current.push(edit)
+    const next = latest()
+    setSnapshot(next)
     try {
-      localStorage.setItem(storageKey, JSON.stringify(snapshot))
+      localStorage.setItem(storageKey, JSON.stringify(next))
+      unsaved.current = []
       setError(false)
     } catch {
       setError(true)
     }
   }
   useEffect(() => {
-    persist(data)
-  }, [data])
+    function sync(event: StorageEvent) {
+      if (event.key !== storageKey && event.key !== null) return
+      setSnapshot(latest())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
 
   function updateCourse(id: CourseId, patch: Partial<Course>) {
-    setData((prev) => ({
+    persist((prev) => ({
       ...prev,
       courses: prev.courses.map((c) => (c._id === id ? { ...c, ...patch } : c)),
     }))
@@ -83,11 +100,11 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         userId: 'local',
         createdAt: Date.now(),
       }
-      setData((prev) => ({ ...prev, courses: [created, ...prev.courses] }))
+      persist((prev) => ({ ...prev, courses: [created, ...prev.courses] }))
       return created._id
     },
     async removeCourse(id) {
-      setData((prev) => withoutCourses(prev, new Set([id])))
+      persist((prev) => withoutCourses(prev, new Set([id])))
     },
     async moveCourse(id, semesterId) {
       updateCourse(id, { semesterId })
@@ -100,16 +117,16 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
     },
     saveRow(id, row) {
       const time = Date.now()
-      setData((prev) => withRow(prev, id, row, time))
+      persist((prev) => withRow(prev, id, row, time))
     },
     removeRow(id, rowId) {
-      setData((prev) => ({
+      persist((prev) => ({
         ...prev,
-        grades: prev.grades.filter((g) => g.courseId !== id || g.clientRowId !== rowId),
+        grades: prev.grades.filter((g) => g.courseId !== id || (g.clientRowId ?? g._id) !== rowId),
       }))
     },
     async clearRows(id) {
-      setData((prev) => ({ ...prev, grades: prev.grades.filter((g) => g.courseId !== id) }))
+      persist((prev) => ({ ...prev, grades: prev.grades.filter((g) => g.courseId !== id) }))
     },
     async saveTerm(values, term) {
       const next = {
@@ -119,11 +136,11 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         ...values,
         isCurrent: values.status === 'in_progress',
       }
-      setData((prev) => withTerm(prev, next))
+      persist((prev) => withTerm(prev, next))
       return next._id
     },
     async removeTerm(id) {
-      setData((prev) =>
+      persist((prev) =>
         withoutCourses(
           { ...prev, semesters: prev.semesters.filter((s) => s._id !== id) },
           new Set(prev.courses.filter((c) => c.semesterId === id).map((c) => c._id)),
@@ -138,7 +155,7 @@ export function LocalWorkspace({ children }: { children: ReactNode }) {
         ...actions,
         local: true,
         scope: 'local',
-        retry: error ? () => persist(data) : undefined,
+        retry: error ? () => persist() : undefined,
       }}
     >
       {children}
@@ -302,7 +319,9 @@ export function CloudWorkspace({
           send: () => upsert(rowFields(courseId, row)),
           apply: (prev) => withRow(prev, courseId, row, time),
         },
-        visible.grades.some((g) => g.courseId === courseId && g.clientRowId === row.id) ? 300 : 0,
+        visible.grades.some((g) => g.courseId === courseId && (g.clientRowId ?? g._id) === row.id)
+          ? 300
+          : 0,
       )
     },
     removeRow(courseId, clientRowId) {
@@ -314,7 +333,7 @@ export function CloudWorkspace({
           apply: (prev) => ({
             ...prev,
             grades: prev.grades.filter(
-              (g) => g.courseId !== courseId || g.clientRowId !== clientRowId,
+              (g) => g.courseId !== courseId || (g.clientRowId ?? g._id) !== clientRowId,
             ),
           }),
         },

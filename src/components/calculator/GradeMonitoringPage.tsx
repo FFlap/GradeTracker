@@ -107,10 +107,10 @@ export function GradeMonitoringPage({ courseId }: { courseId?: string }) {
   const requestedTerm = linked && last.term !== 'all' ? linkedTerm : last.term
   const { value: term, options: termOptions } = getSemesterFilter(semesters, requestedTerm)
   const visible = courses.filter((c) => term === 'all' || (c.semesterId ?? 'none') === term)
-  const resumeDraft = last.courseId === 'draft' && draft.changed
+  const showingDraft = last.courseId === 'draft'
   const selected =
     linked ??
-    (resumeDraft ? undefined : (visible.find((c) => c._id === last.courseId) ?? visible[0]))
+    (showingDraft ? undefined : (visible.find((c) => c._id === last.courseId) ?? visible[0]))
   const byCourse = groupGradesByCourseId(grades)
   const switchTo = (id: Course['_id'] | null, filter = term, resume = false) => {
     setLast({ term: filter, courseId: resume ? 'draft' : (id ?? '') })
@@ -166,11 +166,18 @@ export function GradeMonitoringPage({ courseId }: { courseId?: string }) {
               onSelectCourse={(id) => switchTo(id)}
               onAddCourse={addCourse}
               savingDraft={savingDraft}
-              onResumeDraft={
-                selected && draft.changed ? () => switchTo(null, term, true) : undefined
+              draftAction={
+                selected
+                  ? {
+                      label: draft.changed ? 'Resume draft' : 'New calculation',
+                      onSelect: () => switchTo(null, term, true),
+                    }
+                  : undefined
               }
               allowClear={false}
-              placeholder={savingDraft ? 'Course draft' : 'New course'}
+              placeholder={
+                savingDraft ? 'Course draft' : showingDraft ? 'New calculation' : 'New course'
+              }
               detail={(course) => {
                 const average = calculateCoursePercent(course, byCourse)
                 return average === null
@@ -243,7 +250,11 @@ export function GradeMonitoringPage({ courseId }: { courseId?: string }) {
           submit={dialog.course ? 'Reset grades' : 'Reset draft'}
           onClose={close}
           onSave={async () => {
-            if (!dialog.course) return draft.reset()
+            if (!dialog.course) {
+              draft.reset()
+              if (visible.length) switchTo(null)
+              return
+            }
             await workspace.clearRows(dialog.course._id)
             workspace.setTarget(dialog.course._id, 80)
           }}
