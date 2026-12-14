@@ -5,12 +5,22 @@ import {
   calculateWeightedAverage,
   formatGradeInputForDisplay,
   getGradeInputError,
+  hasAssignmentData,
   parseGradeInput,
   percentageToLetter,
   sanitizeGradeInput,
   sanitizeNumberInput,
   type GradeRow,
 } from './types'
+
+it('ignores blank entry rows but keeps zero scores and partially entered assignments', () => {
+  expect(hasAssignmentData(row('', ''))).toBe(false)
+  expect(hasAssignmentData({ ...row('', ''), assignment: '   ' })).toBe(false)
+  expect(hasAssignmentData(row('0', ''))).toBe(true)
+  expect(hasAssignmentData(row('', '10'))).toBe(true)
+  expect(hasAssignmentData({ ...row('', ''), assignment: 'Quiz' })).toBe(true)
+  expect(hasAssignmentData({ ...row('', ''), date: '2027-01-15' })).toBe(true)
+})
 
 function row(grade: string, weight: string): GradeRow {
   return {

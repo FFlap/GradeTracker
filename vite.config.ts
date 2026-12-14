@@ -10,8 +10,8 @@ import { nitro } from 'nitro/vite'
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
-    devtools(),
-    nitro(),
+    !process.env.VITEST && devtools(),
+    !process.env.VITEST && nitro(),
     tanstackRouter({
       target: 'react',
       autoCodeSplitting: true,
@@ -19,6 +19,15 @@ export default defineConfig({
     viteReact(),
     tailwindcss(),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          account: ['@clerk/clerk-react', 'convex/react', 'convex/react-clerk'],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

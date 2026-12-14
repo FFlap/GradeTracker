@@ -1,16 +1,19 @@
-import { useReducer, useCallback, useMemo, useState } from 'react'
-import { SortableHeader } from '@/components/SortableHeader'
-import { Card, CardContent } from '@/components/ui/card'
+import { Input, NameInput } from '@/components/ui/input'
+import { ScaleEditor } from './ScaleEditor'
+import { useState } from 'react'
+import { RotateCcw, Info, Plus, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { SortableHeader } from '@/components/SortableHeader'
+import { Editor, PageHeading } from '@/components/ui/surfaces'
+import { useWorkspace } from '@/hooks/useWorkspace'
+import { useSessionValue } from '@/hooks/useSessionValue'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Calculator, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+  groupGradesByCourseId,
+  calculateCoursePercent,
+  getCourseLetter,
+} from '@/lib/semester-helpers'
+import { Gauge } from './Charts'
 import {
   compareNumbers,
   compareText,
@@ -68,48 +71,22 @@ type GPATableSortColumn = 'course' | 'grade' | 'credits'
 export function sortGpaCoursesByGrade(
   courses: readonly CourseEntry[],
   direction: SortDirection,
-  gpaScale: readonly GPAScaleEntry[]
+  gpaScale: readonly GPAScaleEntry[],
 ) {
-  const pointsByLetter = new Map(
-    gpaScale.map((entry) => [entry.letter, entry.points])
-  )
+  const pointsByLetter = new Map(gpaScale.map((entry) => [entry.letter, entry.points]))
 
   return stableSort(
     courses,
     direction,
     (course) => {
       const points = pointsByLetter.get(course.grade)
-      return points === undefined
-        ? null
-        : { letter: course.grade, points }
+      return points === undefined ? null : { letter: course.grade, points }
     },
-    (a, b) => compareNumbers(a.points, b.points) || compareText(a.letter, b.letter)
+    (a, b) => compareNumbers(a.points, b.points) || compareText(a.letter, b.letter),
   )
 }
 
-function generateId() {
-  return Math.random().toString(36).substring(2, 9)
-}
-
-function createEmptyCourse(): CourseEntry {
-  return {
-    id: generateId(),
-    name: '',
-    grade: '',
-    credits: '',
-  }
-}
-
-function createScaleDraft(scale: GPAScaleEntry[]): GPAScaleDraftEntry[] {
-  return scale.map((entry) => ({
-    letter: entry.letter,
-    points: entry.points.toFixed(1),
-  }))
-}
-
-export function createValidatedGPAScale(
-  scaleDraft: GPAScaleDraftEntry[]
-): GPAScaleEntry[] {
+export function createValidatedGPAScale(scaleDraft: GPAScaleDraftEntry[]): GPAScaleEntry[] {
   return scaleDraft.map((entry) => {
     const points = Number.parseFloat(entry.points)
 
@@ -122,13 +99,11 @@ export function createValidatedGPAScale(
 
 export function calculateGPAResult(
   courses: CourseEntry[],
-  gpaScale: GPAScaleEntry[]
+  gpaScale: GPAScaleEntry[],
 ): GPAResult | null {
   let totalPoints = 0
   let totalCredits = 0
-  const pointsByLetter = new Map(
-    gpaScale.map((entry) => [entry.letter, entry.points])
-  )
+  const pointsByLetter = new Map(gpaScale.map((entry) => [entry.letter, entry.points]))
 
   for (const course of courses) {
     const creditsInput = course.credits.trim()
@@ -150,454 +125,250 @@ export function calculateGPAResult(
   }
 }
 
-interface GPACalculatorState {
-  courses: CourseEntry[]
-  gpaScale: GPAScaleEntry[]
-  scaleDraft: GPAScaleDraftEntry[]
-  isEditingScale: boolean
-  result: GPAResult | null
-  error: string | null
-}
+const gradeChoices = [
+  { value: '', label: '–' },
+  ...GRADE_OPTIONS.map((grade) => ({ value: grade, label: grade })),
+]
 
-type GPACalculatorAction =
-  | { type: 'update-course'; id: string; field: keyof CourseEntry; value: string }
-  | { type: 'delete-course'; id: string }
-  | { type: 'add-course' }
-  | { type: 'calculation-success'; result: GPAResult }
-  | { type: 'calculation-error'; message: string }
-  | { type: 'reset-courses' }
-  | { type: 'toggle-scale-editor' }
-  | { type: 'update-scale-draft'; index: number; points: string }
-  | { type: 'save-scale' }
-  | { type: 'reset-scale' }
-
-function createInitialGPACalculatorState(): GPACalculatorState {
-  return {
-    courses: [createEmptyCourse(), createEmptyCourse(), createEmptyCourse()],
-    gpaScale: DEFAULT_GPA_SCALE,
-    scaleDraft: createScaleDraft(DEFAULT_GPA_SCALE),
-    isEditingScale: false,
-    result: null,
-    error: null,
-  }
+function blankRow(): CourseEntry {
+  return { id: crypto.randomUUID(), name: '', credits: '', grade: '' }
 }
-
-function gpaCalculatorReducer(
-  state: GPACalculatorState,
-  action: GPACalculatorAction
-): GPACalculatorState {
-  switch (action.type) {
-    case 'update-course':
-      return {
-        ...state,
-        courses: state.courses.map((course) =>
-          course.id === action.id
-            ? { ...course, [action.field]: action.value }
-            : course
-        ),
-        result: null,
-        error: null,
-      }
-    case 'delete-course':
-      return {
-        ...state,
-        courses: state.courses.filter((course) => course.id !== action.id),
-        result: null,
-        error: null,
-      }
-    case 'add-course':
-      return {
-        ...state,
-        courses: [...state.courses, createEmptyCourse()],
-        error: null,
-      }
-    case 'calculation-success':
-      return { ...state, result: action.result, error: null }
-    case 'calculation-error':
-      return { ...state, result: null, error: action.message }
-    case 'reset-courses':
-      return {
-        ...state,
-        courses: [createEmptyCourse(), createEmptyCourse(), createEmptyCourse()],
-        result: null,
-        error: null,
-      }
-    case 'toggle-scale-editor':
-      return {
-        ...state,
-        scaleDraft: createScaleDraft(state.gpaScale),
-        isEditingScale: !state.isEditingScale,
-      }
-    case 'update-scale-draft':
-      return {
-        ...state,
-        scaleDraft: state.scaleDraft.map((draft, index) =>
-          index === action.index ? { ...draft, points: action.points } : draft
-        ),
-      }
-    case 'save-scale':
-      return {
-        ...state,
-        gpaScale: createValidatedGPAScale(state.scaleDraft),
-        isEditingScale: false,
-        result: null,
-        error: null,
-      }
-    case 'reset-scale':
-      return {
-        ...state,
-        gpaScale: DEFAULT_GPA_SCALE,
-        scaleDraft: createScaleDraft(DEFAULT_GPA_SCALE),
-        result: null,
-        error: null,
-      }
-  }
-}
+const scaleValues = (scale: GPAScaleEntry[]) =>
+  scale.map((s) => ({ letter: s.letter, value: s.points }))
 
 export function GPACalculator() {
-  const [sort, setSort] = useState<SortState<GPATableSortColumn>>(null)
-  const [state, dispatch] = useReducer(
-    gpaCalculatorReducer,
-    undefined,
-    createInitialGPACalculatorState
-  )
-  const { courses, gpaScale, scaleDraft, isEditingScale, result, error } = state
-  const sortedCourses = useMemo(() => {
-    if (!sort) return courses
-
-    switch (sort.column) {
-      case 'course':
-        return stableSort(
-          courses,
-          sort.direction,
-          (course) => course.name,
-          compareText
-        )
-      case 'grade':
-        return sortGpaCoursesByGrade(courses, sort.direction, gpaScale)
-      case 'credits':
-        return stableSort(
-          courses,
-          sort.direction,
-          (course) => toFiniteNumber(course.credits),
-          compareNumbers
-        )
-    }
-  }, [courses, gpaScale, sort])
-
-  const getSortDirection = (column: GPATableSortColumn) =>
-    sort?.column === column ? sort.direction : null
-
-  const handleUpdateCourse = useCallback(
-    (id: string, field: keyof CourseEntry, value: string) => {
-      dispatch({ type: 'update-course', id, field, value })
-    },
-    []
-  )
-
-  const handleDeleteCourse = useCallback((id: string) => {
-    dispatch({ type: 'delete-course', id })
-  }, [])
-
-  const handleAddCourse = useCallback(() => {
-    dispatch({ type: 'add-course' })
-  }, [])
-
-  const handleCalculate = () => {
-    const nextResult = calculateGPAResult(courses, gpaScale)
-
-    if (!nextResult) {
-      dispatch({
-        type: 'calculation-error',
-        message: 'Select a letter grade for at least one course.',
-      })
-      return
-    }
-
-    dispatch({ type: 'calculation-success', result: nextResult })
+  const { courses, grades, semesters, scope } = useWorkspace()
+  const [term, setTerm] = useSessionValue('gpa.term.' + scope, 'all')
+  const [draft, setDraft] = useSessionValue<CourseEntry[] | null>('gpa.rows.' + scope, null)
+  const [scale, setScale] = useSessionValue('gpa.scale.' + scope, DEFAULT_GPA_SCALE)
+  const [sort, setSort] = useSessionValue<SortState<GPATableSortColumn>>('gpa.sort', null)
+  const [dialog, setDialog] = useState<'reset' | 'scale' | 'import' | null>(null)
+  const [nextTerm, setNextTerm] = useState(term)
+  const [undo, setUndo] = useState<CourseEntry[]>([])
+  const byCourse = groupGradesByCourseId(grades)
+  const fromGradebook = courses
+    .filter((c) => term === 'all' || c.semesterId === term)
+    .map((c) => {
+      const average = calculateCoursePercent(c, byCourse)
+      return {
+        id: c._id,
+        name: c.name,
+        grade: average === null ? '' : getCourseLetter(c, average),
+        credits: String(c.credits ?? 3),
+      }
+    })
+  const rows =
+    draft ??
+    (fromGradebook.length ? fromGradebook : [{ id: 'first', name: '', grade: '', credits: '' }])
+  const sorted = !sort
+    ? rows
+    : sort.column === 'grade'
+      ? sortGpaCoursesByGrade(rows, sort.direction, scale)
+      : sort.column === 'course'
+        ? stableSort(rows, sort.direction, (c) => c.name, compareText)
+        : stableSort(rows, sort.direction, (c) => toFiniteNumber(c.credits), compareNumbers)
+  const result = calculateGPAResult(rows, scale)
+  const max = Math.max(...scale.map((s) => s.points))
+  const columns = ['course', 'grade', 'credits'] as const
+  function change(row: CourseEntry, patch: Partial<CourseEntry>) {
+    setDraft(rows.map((c) => (c.id === row.id ? { ...c, ...patch } : c)))
   }
-
-  const handleReset = () => {
-    dispatch({ type: 'reset-courses' })
+  function load(value: string) {
+    setTerm(value)
+    setUndo([])
+    setDraft(value === 'blank' ? [blankRow()] : null)
   }
-
-  const handleSaveScale = () => {
-    dispatch({ type: 'save-scale' })
+  function applySource(value: string) {
+    if (draft) {
+      setNextTerm(value)
+      setDialog('import')
+    } else load(value)
   }
-
-  const handleResetScale = () => {
-    dispatch({ type: 'reset-scale' })
-  }
-
-  const isDefaultScale =
-    gpaScale.length === DEFAULT_GPA_SCALE.length &&
-    gpaScale.every(
-      (entry, index) => entry.points === DEFAULT_GPA_SCALE[index]?.points
-    )
-
-  const getGPAColor = (gpa: number) => {
-    if (gpa >= 3.7) return 'text-accent-strong'
-    if (gpa >= 3.0) return 'text-foreground'
-    if (gpa >= 2.0) return 'text-muted-foreground'
-    if (gpa >= 1.0) return 'text-muted-foreground'
-    return 'text-destructive'
-  }
-
   return (
-    <div className="grid items-start gap-4 lg:gap-7 xl:grid-cols-[22.5rem_minmax(0,1fr)] xl:gap-8">
-      <Card className="gap-0 overflow-hidden rounded-xl border-border/70 py-0 lg:rounded-2xl xl:sticky xl:top-6">
-        <CardContent className="space-y-4 p-4 sm:space-y-6 sm:p-6">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground lg:text-2xl">
-              GPA Summary
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Enter letter grades and credit hours, then calculate your cumulative GPA.
-            </p>
+    <div className="page">
+      <PageHeading title="GPA Calculator">
+        <div className="cluster">
+          {courses.length > 0 && (
+            <Select
+              className="source-select"
+              label="Load courses"
+              value={draft ? 'draft' : term}
+              onChange={applySource}
+              options={[
+                ...(draft ? [{ value: 'draft', label: 'Custom scenario', disabled: true }] : []),
+                { value: 'all', label: 'All courses' },
+                ...semesters.map((s) => ({ value: s._id, label: s.name })),
+              ]}
+            />
+          )}
+          <Button variant="outline" onClick={() => setDialog('reset')}>
+            <RotateCcw />
+            Reset
+          </Button>
+        </div>
+      </PageHeading>
+      <div className="columns">
+        <section className="panel">
+          <div className="toolbar">
+            <h2>Courses</h2>
+            <Button
+              size="sm"
+              onClick={() => {
+                const row = blankRow()
+                setDraft([...rows, row])
+                requestAnimationFrame(() => document.getElementById('course-' + row.id)?.focus())
+              }}
+            >
+              <Plus />
+              Add course
+            </Button>
           </div>
-
-          <div className="space-y-3 border-t border-border/70 pt-4 sm:pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm">
-                <span className="font-medium text-foreground">Letter scale</span>{' '}
-                <span className="text-muted-foreground">
-                  {isDefaultScale ? 'Default' : 'Custom'}
-                </span>
+          <div role="table" aria-label="GPA courses">
+            <div role="row" className="data-head gpa-grid">
+              {columns.map((col) => (
+                <SortableHeader
+                  key={col}
+                  label={col === 'course' ? 'Course' : col === 'grade' ? 'Grade' : 'Credits'}
+                  direction={sort?.column === col ? sort.direction : null}
+                  onClick={() => setSort(cycleSort(sort, col))}
+                />
+              ))}
+              <span role="columnheader" className="sr-only">
+                Remove
+              </span>
+            </div>
+            {sorted.map((row) => (
+              <div role="row" key={row.id} className="data-row gpa-grid">
+                <div role="cell">
+                  <NameInput
+                    id={'course-' + row.id}
+                    aria-label="Course name"
+                    className="-ml-2 font-medium"
+                    value={row.name}
+                    placeholder="Course name"
+                    onChange={(e) => change(row, { name: e.target.value })}
+                  />
+                </div>
+                <div role="cell">
+                  <span className="mobile-label">Grade</span>
+                  <Select
+                    label={'Grade for ' + (row.name || 'course')}
+                    value={row.grade}
+                    onChange={(grade) => change(row, { grade })}
+                    options={gradeChoices}
+                  />
+                </div>
+                <div role="cell">
+                  <span className="mobile-label">Credits</span>
+                  <Input
+                    inputMode="decimal"
+                    aria-label={'Credits for ' + (row.name || 'course')}
+                    value={row.credits}
+                    aria-invalid={!!row.credits && !(Number(row.credits) > 0)}
+                    placeholder="3"
+                    onChange={(e) => change(row, { credits: sanitizeNumberInput(e.target.value) })}
+                  />
+                </div>
+                <div role="cell">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={'Remove ' + (row.name || 'course')}
+                    onClick={() => {
+                      setUndo((prev) => [...prev, row])
+                      setDraft(rows.filter((r) => r.id !== row.id))
+                    }}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
               </div>
+            ))}
+          </div>
+          {undo.length > 0 && (
+            <div className="footline">
+              Removed {undo.length} {undo.length === 1 ? 'course' : 'courses'}
               <Button
-                variant="outline"
+                variant="link"
                 size="sm"
-                onClick={() => dispatch({ type: 'toggle-scale-editor' })}
+                onClick={() => {
+                  setDraft([...rows, ...undo])
+                  setUndo([])
+                }}
               >
-                <SlidersHorizontal className="size-4" />
-                {isEditingScale ? 'Close' : 'Customize'}
+                <Undo2 />
+                Undo
               </Button>
             </div>
-
-            {isEditingScale && (
-              <div className="space-y-3 rounded-sm border border-border/70 bg-muted/25 p-3.5">
-                <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-                  {scaleDraft.map((entry, index) => (
-                    <div key={entry.letter} className="flex items-center gap-2">
-                      <div className="w-8 text-sm font-medium text-foreground">
-                        {entry.letter}
-                      </div>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        value={entry.points}
-                        onChange={(event) => {
-                          const points = sanitizeNumberInput(event.target.value)
-                          dispatch({ type: 'update-scale-draft', index, points })
-                        }}
-                        className="h-8 rounded-sm"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={handleResetScale}>
-                    Reset to default
-                  </Button>
-                  <Button size="sm" onClick={handleSaveScale}>
-                    Save scale
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {result && (
-            <div className="border-t border-border/70 pt-6">
-              <div className="space-y-3 sm:space-y-4">
-                <div className="rounded-sm border border-accent-strong/15 bg-accent-strong/5 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] lg:rounded-sm sm:p-5">
-                  <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-accent-strong lg:text-[0.72rem] sm:tracking-[0.14em]">
-                    GPA
-                  </div>
-                  <div className={`font-display mt-2 text-5xl font-semibold leading-none sm:mt-3 lg:text-6xl ${getGPAColor(result.gpa)}`}>
-                    {result.gpa.toFixed(2)}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 lg:gap-3">
-                  <div className="rounded-sm border border-border/70 bg-card/90 px-3 py-3 lg:rounded-sm lg:px-4 lg:py-3.5">
-                    <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-muted-foreground lg:text-[0.72rem] sm:tracking-[0.12em]">
-                      Credits
-                    </div>
-                    <div className="font-display mt-3 text-2xl font-semibold leading-none text-foreground sm:mt-4 lg:text-3xl">
-                      {result.totalCredits}
-                    </div>
-                  </div>
-                  <div className="rounded-sm border border-border/70 bg-card/90 px-3 py-3 lg:rounded-sm lg:px-4 lg:py-3.5">
-                    <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-muted-foreground lg:text-[0.72rem] sm:tracking-[0.12em]">
-                      Points
-                    </div>
-                    <div className="font-display mt-3 text-2xl font-semibold leading-none text-foreground sm:mt-4 lg:text-3xl">
-                      {result.totalPoints.toFixed(1)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
           )}
-
-          {error && (
-            <div className="rounded-sm border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">
-              {error}
-            </div>
-          )}
-
-          <div className="flex gap-2 pt-1 lg:gap-3">
-            <Button onClick={handleCalculate} className="h-10 flex-1 text-sm">
-              <Calculator className="size-4 mr-2" />
-              Calculate
-            </Button>
-            <Button variant="outline" onClick={handleReset} className="h-10 flex-1 text-sm">
-              <RotateCcw className="size-4 mr-2" />
-              Reset
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="gap-0 overflow-hidden rounded-xl border-border/70 py-0 lg:rounded-2xl">
-        <CardContent className="p-0">
-          <div className="border-b border-border/70 px-4 py-4 lg:px-6 lg:py-5">
-            <h2 className="text-xl font-semibold tracking-tight text-foreground lg:text-2xl">
-              Course Entry
-            </h2>
-          </div>
-
-          <div className="px-4 py-3 text-xs text-muted-foreground lg:px-6 lg:py-4 lg:text-sm">
-            Add each course with its letter grade and credit hours.
-          </div>
-
-          <div>
-            <div role="table" aria-label="GPA courses" className="w-full">
-              <div role="row" className="grid grid-cols-[minmax(5rem,1fr)_4.25rem_3.8rem_1.5rem] gap-1 border-b border-border/70 px-2 py-2.5 text-[0.6rem] font-semibold uppercase tracking-[0.05em] text-muted-foreground min-[390px]:grid-cols-[minmax(5rem,1.35fr)_minmax(4.25rem,1fr)_minmax(3.8rem,1fr)_1.5rem] min-[390px]:gap-1.5 sm:px-3 sm:text-[0.64rem] sm:tracking-[0.08em] xl:grid-cols-[minmax(12rem,1.35fr)_minmax(7.5rem,1fr)_minmax(6rem,1fr)_2.5rem] xl:gap-2.5 xl:px-5 xl:py-3.5 xl:text-[0.72rem] xl:tracking-[0.12em] 2xl:gap-3 2xl:tracking-[0.14em]">
-                <SortableHeader
-                  label="Course"
-                  direction={getSortDirection('course')}
-                  className="pl-1.5 lg:pl-2.5"
-                  onClick={() =>
-                    setSort((current) => cycleSort(current, 'course'))
-                  }
-                />
-                <SortableHeader
-                  label="Grade"
-                  direction={getSortDirection('grade')}
-                  align="center"
-                  onClick={() =>
-                    setSort((current) => cycleSort(current, 'grade'))
-                  }
-                />
-                <SortableHeader
-                  label="Credits"
-                  direction={getSortDirection('credits')}
-                  align="center"
-                  onClick={() =>
-                    setSort((current) => cycleSort(current, 'credits'))
-                  }
-                />
-                <span role="columnheader" aria-label="Actions"></span>
-              </div>
-
-              <div role="rowgroup" className="divide-y divide-border/70">
-                {sortedCourses.map((course) => (
-                  <div
-                    key={course.id}
-                    role="row"
-                    className="group grid grid-cols-[minmax(5rem,1fr)_4.25rem_3.8rem_1.5rem] items-center gap-1 px-2 py-2.5 transition-colors hover:bg-muted/45 min-[390px]:grid-cols-[minmax(5rem,1.35fr)_minmax(4.25rem,1fr)_minmax(3.8rem,1fr)_1.5rem] min-[390px]:gap-1.5 sm:px-3 xl:grid-cols-[minmax(12rem,1.35fr)_minmax(7.5rem,1fr)_minmax(6rem,1fr)_2.5rem] xl:gap-2.5 xl:px-5 xl:py-3.5 2xl:gap-3"
-                  >
-                    <label role="cell" className="min-w-0">
-                      <span className="sr-only">
-                        Course
-                      </span>
-                      <Input
-                        type="text"
-                        placeholder="e.g. Math 101"
-                        value={course.name}
-                        onChange={(e) =>
-                          handleUpdateCourse(course.id, 'name', e.target.value)
-                        }
-                        className="h-8 rounded-sm border-transparent bg-transparent px-1.5 text-xs shadow-none placeholder:text-muted-foreground/70 hover:border-border/70 hover:bg-input/90 focus-visible:bg-input lg:h-9 lg:px-2.5 lg:text-sm"
-                      />
-                    </label>
-                    <label role="cell" className="w-full max-w-[7rem] justify-self-center">
-                      <span className="sr-only">
-                        Grade
-                      </span>
-                      <Select
-                        value={course.grade}
-                        onValueChange={(value) =>
-                          handleUpdateCourse(course.id, 'grade', value)
-                        }
-                      >
-                        <SelectTrigger className="h-8 w-full border-transparent bg-transparent px-1.5 text-xs shadow-none data-[placeholder]:text-muted-foreground/70 hover:border-border/70 hover:bg-input/90 focus-visible:bg-input lg:h-9 lg:px-3 lg:text-sm">
-                          <SelectValue placeholder="Grade" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {GRADE_OPTIONS.map((grade) => (
-                            <SelectItem key={grade} value={grade}>
-                              {grade}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </label>
-                    <label role="cell" className="w-full max-w-[6.25rem] justify-self-center">
-                      <span className="sr-only">
-                        Credits
-                      </span>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        placeholder="3"
-                        value={course.credits}
-                        onChange={(e) =>
-                          handleUpdateCourse(
-                            course.id,
-                            'credits',
-                            sanitizeNumberInput(e.target.value)
-                          )
-                        }
-                        className="h-8 rounded-sm border-transparent bg-transparent px-0.5 text-center text-xs shadow-none placeholder:text-muted-foreground/70 hover:border-border/70 hover:bg-input/90 focus-visible:bg-input lg:h-9 lg:px-1 lg:text-sm"
-                      />
-                    </label>
-                    <div role="cell">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDeleteCourse(course.id)}
-                        className={`size-6 rounded-sm text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive lg:h-9 lg:w-9 ${
-                          courses.length > 1
-                            ? 'opacity-100'
-                            : 'opacity-0 group-hover:opacity-100'
-                        }`}
-                        disabled={courses.length <= 1}
-                      >
-                        <X className="size-3 lg:size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-border/60 px-3.5 pt-1.5 pb-2.5 sm:px-[1.125rem] xl:px-[1.875rem] xl:pt-2 xl:pb-3.5">
-            <button
-              type="button"
-              onClick={handleAddCourse}
-              className="-ml-2.5 inline-flex h-8 items-center rounded-sm border border-transparent bg-transparent px-2.5 text-sm font-medium text-accent-strong transition-colors hover:border-border/70 hover:bg-background hover:text-accent-strong focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35"
-              aria-label="Add course"
+          <p className="grade-help">
+            <Info className="icon" />
+            Edits here stay separate from your gradebook. Blank credits count as 3.
+          </p>
+        </section>
+        <aside className="panel result-panel">
+          <div className="between">
+            <h2>GPA summary</h2>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Edit GPA scale"
+              title="Edit GPA scale"
+              onClick={() => setDialog('scale')}
             >
-              + Add Course
-            </button>
+              <SlidersHorizontal />
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+          <Gauge
+            ratio={result && max ? result.gpa / max : null}
+            value={result ? result.gpa.toFixed(2) : '–'}
+            label={'GPA out of ' + max.toFixed(1)}
+          />
+          <dl className="metric-list" aria-live="polite">
+            <div>
+              <dt>Graded credits</dt>
+              <dd>{result ? Number(result.totalCredits.toFixed(2)) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Grade points</dt>
+              <dd>{result ? Number(result.totalPoints.toFixed(2)) : '–'}</dd>
+            </div>
+          </dl>
+          {rows.some((r) => r.credits && !(Number(r.credits) > 0)) && (
+            <p className="error">Credits must be greater than zero.</p>
+          )}
+          {!result && <p className="meta">Select a letter grade to calculate your GPA.</p>}
+        </aside>
+      </div>
+      {dialog === 'scale' && (
+        <ScaleEditor
+          gpa
+          title="GPA scale"
+          values={scaleValues(scale)}
+          defaults={scaleValues(DEFAULT_GPA_SCALE)}
+          onClose={() => setDialog(null)}
+          onSave={(values) =>
+            setScale(
+              createValidatedGPAScale(
+                values.map((v) => ({ letter: v.letter, points: String(v.value) })),
+              ),
+            )
+          }
+        />
+      )}
+      {(dialog === 'reset' || dialog === 'import') && (
+        <Editor
+          title={dialog === 'reset' ? 'Reset calculator?' : 'Load courses?'}
+          submit={dialog === 'reset' ? 'Reset' : 'Load courses'}
+          onClose={() => setDialog(null)}
+          onSave={() => load(dialog === 'reset' ? 'blank' : nextTerm)}
+        >
+          <p>
+            This replaces the courses in this calculation. Your gradebook and GPA scale stay
+            unchanged.
+          </p>
+        </Editor>
+      )}
     </div>
   )
 }

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { BookOpen, Check, ChevronsUpDown, FilePenLine, Plus, Save, Search } from 'lucide-react'
+import { CourseIcon } from '@/components/Icons'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Course } from './types'
 
@@ -7,7 +9,12 @@ interface CourseDropdownProps {
   courses: Course[]
   selectedCourseId: Course['_id'] | null
   onSelectCourse: (courseId: Course['_id'] | null) => void
-  disabled: boolean
+  onAddCourse?: (name: string) => void
+  savingDraft?: boolean
+  onResumeDraft?: () => void
+  disabled?: boolean
+  allowClear?: boolean
+  detail?: (course: Course) => string
   placeholder: string
 }
 
@@ -15,7 +22,12 @@ export function CourseDropdown({
   courses,
   selectedCourseId,
   onSelectCourse,
+  onAddCourse,
+  savingDraft,
+  onResumeDraft,
   disabled,
+  allowClear = true,
+  detail,
   placeholder,
 }: CourseDropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -24,19 +36,22 @@ export function CourseDropdown({
   const containerRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const focusSearch = useRef(true)
   const listId = useId()
+  const nameId = useId()
   const selectedCourse = courses.find((course) => course._id === selectedCourseId)
+  const namingCourse = !!onAddCourse && !courses.length
+  const FieldIcon = namingCourse ? BookOpen : Search
+  const search = query.trim()
   const filteredCourses = courses.filter((course) =>
-    course.name.toLowerCase().includes(query.trim().toLowerCase())
+    course.name.toLowerCase().includes(search.toLowerCase()),
   )
-  const options = [{ id: null, name: 'No course selected' }, ...filteredCourses.map(
-    (course) => ({ id: course._id, name: course.name })
-  )]
+  const options = allowClear ? [null, ...filteredCourses] : filteredCourses
   const currentIndex = Math.min(activeIndex, options.length - 1)
 
   useEffect(() => {
     if (!isOpen) return
-    searchRef.current?.focus()
+    if (focusSearch.current) searchRef.current?.focus()
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) {
@@ -48,21 +63,33 @@ export function CourseDropdown({
   }, [isOpen])
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && currentIndex >= 0) {
       document.getElementById(`${listId}-${currentIndex}`)?.scrollIntoView?.({ block: 'nearest' })
     }
   }, [isOpen, listId, currentIndex])
 
-  const openDropdown = () => {
+  const openDropdown = (touch = false) => {
+    // Keep the on-screen keyboard out of the way until the user taps Search.
+    focusSearch.current = !touch
     setQuery('')
-    setActiveIndex(selectedCourseId ? courses.findIndex((course) => course._id === selectedCourseId) + 1 : 0)
+    const selectedIndex = selectedCourse ? courses.indexOf(selectedCourse) + Number(allowClear) : 0
+    setActiveIndex(selectedIndex)
     setIsOpen(true)
   }
 
-  const selectCourse = (courseId: Course['_id'] | null) => {
-    onSelectCourse(courseId)
+  const closeDropdown = () => {
     setIsOpen(false)
     triggerRef.current?.focus()
+  }
+
+  const selectCourse = (courseId: Course['_id'] | null) => {
+    closeDropdown()
+    onSelectCourse(courseId)
+  }
+
+  const addCourse = () => {
+    closeDropdown()
+    onAddCourse?.(search)
   }
 
   return (
@@ -77,8 +104,7 @@ export function CourseDropdown({
       onKeyDown={(event) => {
         if (event.key === 'Escape' && isOpen) {
           event.preventDefault()
-          setIsOpen(false)
-          triggerRef.current?.focus()
+          closeDropdown()
         }
       }}
     >
@@ -87,74 +113,139 @@ export function CourseDropdown({
         type="button"
         disabled={disabled}
         aria-label="Select course"
+        aria-describedby={nameId}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listId : undefined}
-        onClick={() => isOpen ? setIsOpen(false) : openDropdown()}
+        onClick={(event) => {
+          if (isOpen) setIsOpen(false)
+          else openDropdown(event.detail > 0 && window.matchMedia?.('(pointer: coarse)').matches)
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             openDropdown()
           }
         }}
-        className="flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-border/80 bg-input px-3 py-2 text-sm shadow-[0_1px_2px_var(--shadow-tint-soft)] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="control select-trigger"
       >
-        <span className="truncate">{selectedCourse?.name ?? (disabled ? placeholder : 'No course selected')}</span>
-        <ChevronDown className="size-4 shrink-0 opacity-50" />
+        {selectedCourse && <CourseIcon course={selectedCourse} />}
+        {!selectedCourse && onAddCourse && (
+          <span className="subject-icon" aria-hidden="true">
+            <BookOpen />
+          </span>
+        )}
+        <span id={nameId} className="flex-1 truncate">
+          {selectedCourse?.name ?? placeholder}
+        </span>
+        <ChevronsUpDown className="icon" aria-hidden="true" />
       </button>
 
       {isOpen && (
-        <div className="absolute top-[calc(100%+0.25rem)] z-50 w-full min-w-[12rem] rounded-sm border border-border/80 bg-popover text-popover-foreground shadow-lg">
-          <div className="relative border-b border-border/70 p-2">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="popup course-options absolute top-full mt-1.5 animate-enter">
+          <div className="relative mb-1 border-b pb-1">
+            <FieldIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-[calc(50%-2px)] size-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
               ref={searchRef}
               role="combobox"
-              aria-label="Search courses"
+              aria-label={namingCourse ? 'Course name' : 'Search courses'}
               aria-expanded="true"
               aria-controls={listId}
               aria-autocomplete="list"
-              aria-activedescendant={`${listId}-${currentIndex}`}
-              placeholder="Search courses…"
+              aria-activedescendant={currentIndex >= 0 ? `${listId}-${currentIndex}` : undefined}
+              placeholder={namingCourse ? 'Course name…' : 'Search courses…'}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value)
-                setActiveIndex(1)
+                setActiveIndex(Number(allowClear))
               }}
               onKeyDown={(event) => {
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  if (currentIndex >= 0) selectCourse(options[currentIndex]?._id ?? null)
+                  else if (onAddCourse && search) addCourse()
+                } else if (
+                  options.length &&
+                  (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+                ) {
                   event.preventDefault()
                   const direction = event.key === 'ArrowDown' ? 1 : -1
                   setActiveIndex((currentIndex + direction + options.length) % options.length)
-                } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  selectCourse(options[currentIndex].id)
                 }
               }}
-              className="h-9 pl-8 text-sm"
+              className="h-9 border-0 pl-9 shadow-none focus:ring-0"
             />
           </div>
-          <div id={listId} role="listbox" aria-label="Courses" className="max-h-60 overflow-y-auto p-1">
+          <div
+            id={listId}
+            role="listbox"
+            aria-label="Courses"
+            className="max-h-64 overflow-y-auto overscroll-contain"
+          >
             {options.map((option, index) => (
               <div
-                key={option.id ?? 'none'}
+                key={option?._id ?? 'none'}
                 id={`${listId}-${index}`}
                 role="option"
-                aria-selected={selectedCourseId === option.id}
+                aria-selected={selectedCourseId === (option?._id ?? null)}
                 onPointerMove={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectCourse(option.id)}
-                className={`relative cursor-pointer rounded-sm py-1.5 pl-2 pr-8 text-sm break-words ${currentIndex === index ? 'bg-accent text-accent-foreground' : ''}`}
+                onClick={() => selectCourse(option?._id ?? null)}
+                data-active={currentIndex === index}
+                className="course-option"
               >
-                {option.name}
-                {selectedCourseId === option.id && <Check aria-hidden="true" className="absolute right-2 top-2 size-4" />}
+                {option && <CourseIcon course={option} />}
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  {option?.name ?? 'No course selected'}
+                </span>
+                {option && detail && (
+                  <span className="meta whitespace-nowrap tabular-nums">{detail(option)}</span>
+                )}
+                <span className="size-4 shrink-0">
+                  {selectedCourseId === (option?._id ?? null) && (
+                    <Check aria-hidden="true" className="size-4" />
+                  )}
+                </span>
               </div>
             ))}
           </div>
-          {filteredCourses.length === 0 && (
+          {!namingCourse && filteredCourses.length === 0 && (
             <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
-              {query.trim() ? 'No courses found.' : 'No courses yet.'}
+              {search ? 'No courses found.' : 'No courses yet.'}
             </p>
+          )}
+          {onAddCourse && (
+            <div className={namingCourse ? undefined : 'mt-1 border-t pt-1'}>
+              {onResumeDraft && !search && (
+                <Button
+                  variant="ghost"
+                  className="course-action"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    closeDropdown()
+                    onResumeDraft()
+                  }}
+                >
+                  <FilePenLine aria-hidden="true" />
+                  Resume draft
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                className="course-action"
+                aria-haspopup="dialog"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={addCourse}
+              >
+                {savingDraft ? <Save aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                <span className="truncate">
+                  {savingDraft ? 'Save as course' : search ? `Add “${search}”` : 'Add course'}
+                </span>
+              </Button>
+            </div>
           )}
         </div>
       )}

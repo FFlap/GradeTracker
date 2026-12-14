@@ -8,6 +8,7 @@ import {
   getCourseCredits,
   getCourseLetter,
   getCurrentSemester,
+  getSemesterFilter,
   groupCoursesBySemesterId,
   groupGradesByCourseId,
   sortSemesterCourses,
@@ -65,6 +66,19 @@ function semester(
 }
 
 describe('semester grouping and sorting', () => {
+  it('keeps the semester picker usable when the last semester is removed', () => {
+    for (const previous of ['none', 'fall']) {
+      expect(getSemesterFilter([], previous)).toEqual({
+        value: 'all',
+        options: [{ value: 'all', label: 'All semesters' }],
+      })
+    }
+    const terms = [semester('spring')]
+    expect(getSemesterFilter(terms, 'fall').value).toBe('all')
+    expect(getSemesterFilter(terms, 'none').value).toBe('none')
+    expect(getSemesterFilter(terms, 'spring').value).toBe('spring')
+  })
+
   it('groups grades by course id and skips grades without a course id', () => {
     const grouped = groupGradesByCourseId([
       grade('g1', 'c1', '90', '50'),

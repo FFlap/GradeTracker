@@ -1,33 +1,28 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { SignedIn, SignedOut, SignInButton, UserProfile } from '@clerk/clerk-react'
+import { SignInButton, UserProfile } from '@clerk/clerk-react'
+import { hasAccountService } from '@/integrations/convex/provider'
+import { useWorkspace } from '@/hooks/useWorkspace'
 import { Button } from '@/components/ui/button'
+import { PageHeading } from '@/components/ui/surfaces'
 
-export const Route = createFileRoute('/profile')({
-  component: ProfilePage,
-})
-
+export const Route = createFileRoute('/profile')({ component: ProfilePage })
 function ProfilePage() {
+  const { local } = useWorkspace()
   return (
-    <div className="min-h-screen bg-background">
-      <main className="container max-w-4xl mx-auto px-4 py-8">
-        <SignedIn>
-          <UserProfile />
-        </SignedIn>
-        <SignedOut>
-          <div className="rounded-xl border border-border bg-card p-6">
-            <div className="text-lg font-medium text-foreground">Profile</div>
-            <div className="mt-1 text-sm text-muted-foreground">
-              Sign in to view your profile.
-            </div>
-            <div className="mt-4">
-              <SignInButton mode="modal">
-                <Button>Sign In</Button>
-              </SignInButton>
-            </div>
-          </div>
-        </SignedOut>
-      </main>
+    <div className="page">
+      <PageHeading title="Profile" />
+      {local ? (
+        <section className="panel empty">
+          <p>Your guest courses are stored in this browser.</p>
+          {hasAccountService && (
+            <SignInButton mode="modal">
+              <Button>Sign in</Button>
+            </SignInButton>
+          )}
+        </section>
+      ) : (
+        <UserProfile routing="hash" />
+      )}
     </div>
   )
 }
-
