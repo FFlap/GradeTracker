@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { CalendarDays, Pencil, Plus, RotateCcw, Save, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, Pencil, Plus, RotateCcw, Save, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { CourseEditor } from '@/components/CourseEditor'
 import { TermEditor } from '@/components/TermEditor'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,7 @@ import { ScaleEditor } from './ScaleEditor'
 import { CourseDropdown } from './CourseDropdown'
 
 type GradebookDialog =
-  | { kind: 'edit'; course: Course }
+  | { kind: 'edit' | 'delete'; course: Course }
   | { kind: 'reset' | 'scale'; course?: Course }
   | { kind: 'new'; name: string; fromDraft: boolean }
   | { kind: 'semester' }
@@ -207,6 +207,12 @@ export function GradeMonitoringPage({ courseId }: { courseId?: string }) {
                   {selected ? 'Reset grades' : 'Reset draft'}
                 </MenuItem>
               )}
+              {selected && (
+                <MenuItem danger onSelect={() => setDialog({ kind: 'delete', course: selected })}>
+                  <Trash2 />
+                  Delete course
+                </MenuItem>
+              )}
             </Menu>
           </div>
         </div>
@@ -226,14 +232,16 @@ export function GradeMonitoringPage({ courseId }: { courseId?: string }) {
       {dialog?.kind === 'semester' && (
         <TermEditor onClose={close} onSaved={(id) => switchTo(null, id)} />
       )}
-      {(dialog?.kind === 'new' || dialog?.kind === 'edit') && (
+      {(dialog?.kind === 'new' || dialog?.kind === 'edit' || dialog?.kind === 'delete') && (
         <CourseEditor
-          course={dialog.kind === 'edit' ? dialog.course : undefined}
+          course={dialog.kind === 'new' ? undefined : dialog.course}
+          initialAction={dialog.kind === 'delete' ? 'delete' : 'edit'}
           initialName={dialog.kind === 'new' ? dialog.name : undefined}
           semesterId={dialog.kind === 'new' ? semesterId : undefined}
           initialTarget={fromDraft ? draft.fields.targetGrade : undefined}
           initialScale={fromDraft ? draft.fields.thresholds : undefined}
           onClose={close}
+          onDeleted={() => switchTo(null)}
           onSaved={(id) => {
             if (fromDraft) {
               draft.rows.forEach((row) => workspace.saveRow(id, row))

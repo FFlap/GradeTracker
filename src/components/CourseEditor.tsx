@@ -18,23 +18,27 @@ export function CourseEditor({
   initialName = '',
   initialTarget,
   initialScale,
+  initialAction = 'edit',
   onClose,
   onSaved,
+  onDeleted,
 }: {
   initialName?: string
   initialTarget?: number
   initialScale?: LetterGradeThreshold[]
+  initialAction?: 'edit' | 'delete'
   course?: Course
   semesterId?: Semester['_id']
   onClose: () => void
   onSaved?: (id: Course['_id']) => void
+  onDeleted?: () => void
 }) {
   const { semesters, saveCourse, removeCourse } = useWorkspace()
   const [name, setName] = useState(course?.name ?? initialName)
   const [credits, setCredits] = useState(String(course?.credits ?? 3))
   const [target, setTarget] = useState(String(course?.targetGrade ?? initialTarget ?? 80))
   const [term, setTerm] = useState<string>(course?.semesterId ?? semesterId ?? '')
-  const [deleting, setDeleting] = useState(false)
+  const [deleting, setDeleting] = useState(initialAction === 'delete')
 
   if (course && deleting)
     return (
@@ -43,7 +47,10 @@ export function CourseEditor({
         submit="Delete course"
         destructive
         onClose={onClose}
-        onSave={() => removeCourse(course._id)}
+        onSave={async () => {
+          await removeCourse(course._id)
+          onDeleted?.()
+        }}
       >
         <p>This permanently deletes the course, its assignments, and all its grades.</p>
       </Editor>
