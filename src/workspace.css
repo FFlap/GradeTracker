@@ -107,17 +107,35 @@
   }
 }
 @media (min-width: 54rem) {
+  .sidebar-heading {
+    @apply relative pl-0;
+  }
+  .sidebar-heading .brand {
+    @apply min-w-0 overflow-hidden pl-2;
+  }
+  .sidebar-toggle {
+    @apply ml-auto;
+  }
+  .sidebar-toggle :is(img, span) {
+    transition: opacity var(--motion);
+  }
   .sidebar[data-collapsed='true'] {
     @apply w-16;
   }
-  .sidebar[data-collapsed='true'] .sidebar-heading {
-    @apply flex-col gap-2 pt-3 pl-0;
+  .sidebar[data-collapsed='true'] .sidebar-toggle {
+    @apply size-10;
   }
-  .sidebar[data-collapsed='true'] .brand img {
-    @apply mx-0;
+  /* Keep the mark anchored while the toggle slides in from the right. */
+  .sidebar-toggle img {
+    @apply pointer-events-none absolute left-1 size-8;
   }
+  .sidebar[data-collapsed='true'] .sidebar-toggle:not(:hover, :focus-visible) span,
+  .sidebar-toggle:is(:hover, :focus-visible) img {
+    opacity: 0;
+  }
+  .sidebar[data-collapsed='true'] .brand,
   .sidebar[data-collapsed='true'] .nav-heading,
-  .sidebar[data-collapsed='true'] :is(.nav-link, .brand, .btn) span {
+  .sidebar[data-collapsed='true'] :is(.nav-link, .sidebar-footer .btn) span {
     display: none;
   }
   .sidebar[data-collapsed='true'] :is(.nav-link, .sidebar-footer .btn) {

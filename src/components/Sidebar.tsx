@@ -97,7 +97,8 @@ export function Sidebar({ account }: { account?: ReactNode }) {
             setCollapsed(!collapsed)
           }}
         >
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          {collapsed && <img src="/logo192.png" alt="" />}
+          <span>{collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}</span>
         </Button>
       </div>
       <nav aria-label="Main navigation" id="main-navigation">
