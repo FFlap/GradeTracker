@@ -1,4 +1,5 @@
-import { mutation, query } from './_generated/server'
+import type { Id } from './_generated/dataModel'
+import { mutation, query, type MutationCtx } from './_generated/server'
 import { v } from 'convex/values'
 
 const LETTER_GRADES: Record<string, number> = {
@@ -71,6 +72,28 @@ export const listByCourse = query({
   },
 })
 
+async function findRow(
+  ctx: MutationCtx,
+  userId: string,
+  courseId: Id<'courses'>,
+  clientRowId: string,
+) {
+  const row = await ctx.db
+    .query('grades')
+    .withIndex('by_user_course_row', (q) =>
+      q.eq('userId', userId).eq('courseId', courseId).eq('clientRowId', clientRowId)
+    )
+    .unique()
+  if (row) return row
+
+  // Older grades use their document ID as the editor's row ID.
+  const id = ctx.db.normalizeId('grades', clientRowId)
+  if (!id) return null
+  const legacy = await ctx.db.get(id)
+  return legacy && legacy.userId === userId && legacy.courseId === courseId &&
+    legacy.clientRowId === undefined ? legacy : null
+}
+
 export const upsertRow = mutation({
   args: {
     courseId: v.id('courses'),
@@ -92,15 +115,7 @@ export const upsertRow = mutation({
       throw new Error('Course not found')
     }
 
-    const row = await ctx.db
-      .query('grades')
-      .withIndex('by_user_course_row', (q) =>
-        q
-          .eq('userId', identity.subject)
-          .eq('courseId', args.courseId)
-          .eq('clientRowId', args.clientRowId)
-      )
-      .unique()
+    const row = await findRow(ctx, identity.subject, args.courseId, args.clientRowId)
 
     const nextDueDate =
       args.dueDate !== undefined ? args.dueDate.trim() : row?.dueDate
@@ -115,6 +130,7 @@ export const upsertRow = mutation({
 
     if (row) {
       await ctx.db.patch(row._id, {
+        clientRowId: args.clientRowId,
         assignmentName: nextAssignmentName,
         dueDate: nextDueDate,
         gradeInput: nextGradeInput,
@@ -196,15 +212,7 @@ export const removeRow = mutation({
       throw new Error('Course not found')
     }
 
-    const row = await ctx.db
-      .query('grades')
-      .withIndex('by_user_course_row', (q) =>
-        q
-          .eq('userId', identity.subject)
-          .eq('courseId', args.courseId)
-          .eq('clientRowId', args.clientRowId)
-      )
-      .unique()
+    const row = await findRow(ctx, identity.subject, args.courseId, args.clientRowId)
 
     if (!row) return false
     await ctx.db.delete(row._id)

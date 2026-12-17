@@ -1,8 +1,13 @@
-import { useMemo, useReducer, useState } from 'react'
-import { SortableHeader } from '@/components/SortableHeader'
-import { Card, CardContent } from '@/components/ui/card'
+import { PercentInput } from '@/components/ui/input'
+import { CourseDropdown } from './CourseDropdown'
+import { calculateWeightedAverage, gradeToRow, sanitizeNumberInput, type Course } from './types'
+import { RotateCcw, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SortableHeader } from '@/components/SortableHeader'
+import { PageHeading } from '@/components/ui/surfaces'
+import { useWorkspace } from '@/hooks/useWorkspace'
+import { useSessionValue } from '@/hooks/useSessionValue'
+import { Gauge } from './Charts'
 import {
   compareNumbers,
   compareText,
@@ -11,53 +16,20 @@ import {
   toFiniteNumber,
   type SortState,
 } from '@/lib/table-sorting'
-import { Calculator, RotateCcw } from 'lucide-react'
-import { sanitizeNumberInput } from './types'
-
-interface FinalResult {
-  neededGrade: number
-  isPossible: boolean
-}
-
-interface FinalGradeState {
-  currentGrade: string
-  finalWeight: string
-  targetGrade: string
-  result: FinalResult | null
-  invalidMessage: string | null
-}
-
-type FinalGradeAction =
-  | { type: 'set-current-grade'; value: string }
-  | { type: 'set-final-weight'; value: string }
-  | { type: 'set-target-grade'; value: string }
-  | { type: 'calculation-success'; result: FinalResult }
-  | { type: 'calculation-error'; message: string }
-  | { type: 'reset' }
 
 type FinalExamRowKey = 'currentGrade' | 'finalWeight' | 'targetGrade'
 type FinalExamSortColumn = 'metric' | 'value'
-type FinalExamInputAction =
-  | 'set-current-grade'
-  | 'set-final-weight'
-  | 'set-target-grade'
-
 type FinalExamRow = {
   key: FinalExamRowKey
   label: string
   description: string
   inputId: string
-  labelId: string
   descriptionId: string
   placeholder: string
-  action: FinalExamInputAction
   value: string
 }
 
-type FinalExamValues = Pick<
-  FinalGradeState,
-  'currentGrade' | 'finalWeight' | 'targetGrade'
->
+type FinalExamValues = Record<FinalExamRowKey, string>
 
 export const FINAL_EXAM_ROWS: readonly FinalExamRow[] = [
   {
@@ -65,10 +37,8 @@ export const FINAL_EXAM_ROWS: readonly FinalExamRow[] = [
     label: 'Current grade',
     description: 'Your grade before the final exam',
     inputId: 'current-grade',
-    labelId: 'current-grade-label',
     descriptionId: 'current-grade-description',
     placeholder: '88',
-    action: 'set-current-grade',
     value: '',
   },
   {
@@ -76,10 +46,8 @@ export const FINAL_EXAM_ROWS: readonly FinalExamRow[] = [
     label: 'Final exam weight',
     description: 'How much the final counts',
     inputId: 'final-weight',
-    labelId: 'final-weight-label',
     descriptionId: 'final-weight-description',
     placeholder: '40',
-    action: 'set-final-weight',
     value: '',
   },
   {
@@ -87,10 +55,8 @@ export const FINAL_EXAM_ROWS: readonly FinalExamRow[] = [
     label: 'Target grade',
     description: 'The overall grade you want',
     inputId: 'target-grade',
-    labelId: 'target-grade-label',
     descriptionId: 'target-grade-description',
     placeholder: '90',
-    action: 'set-target-grade',
     value: '',
   },
 ]
@@ -104,7 +70,7 @@ export function buildFinalExamRows(values: FinalExamValues) {
 
 export function sortFinalExamRows(
   rows: readonly FinalExamRow[],
-  sort: SortState<FinalExamSortColumn>
+  sort: SortState<FinalExamSortColumn>,
 ) {
   if (!sort) return [...rows]
 
@@ -112,266 +78,142 @@ export function sortFinalExamRows(
     return stableSort(rows, sort.direction, (row) => row.label, compareText)
   }
 
-  return stableSort(
-    rows,
-    sort.direction,
-    (row) => toFiniteNumber(row.value),
-    compareNumbers
-  )
+  return stableSort(rows, sort.direction, (row) => toFiniteNumber(row.value), compareNumbers)
 }
 
-const initialFinalGradeState: FinalGradeState = {
-  currentGrade: '',
-  finalWeight: '',
-  targetGrade: '',
-  result: null,
-  invalidMessage: null,
-}
-
-function finalGradeReducer(
-  state: FinalGradeState,
-  action: FinalGradeAction
-): FinalGradeState {
-  switch (action.type) {
-    case 'set-current-grade':
-      return {
-        ...state,
-        currentGrade: action.value,
-        result: null,
-        invalidMessage: null,
-      }
-    case 'set-final-weight':
-      return {
-        ...state,
-        finalWeight: action.value,
-        result: null,
-        invalidMessage: null,
-      }
-    case 'set-target-grade':
-      return {
-        ...state,
-        targetGrade: action.value,
-        result: null,
-        invalidMessage: null,
-      }
-    case 'calculation-success':
-      return { ...state, result: action.result, invalidMessage: null }
-    case 'calculation-error':
-      return { ...state, result: null, invalidMessage: action.message }
-    case 'reset':
-      return initialFinalGradeState
-  }
-}
-
+const blank = { currentGrade: '', finalWeight: '', targetGrade: '' }
 export function FinalGradeCalculator() {
-  const [state, dispatch] = useReducer(finalGradeReducer, initialFinalGradeState)
-  const [sort, setSort] = useState<SortState<FinalExamSortColumn>>(null)
-  const { currentGrade, finalWeight, targetGrade, result, invalidMessage } = state
-  const sortedRows = useMemo(
-    () =>
-      sortFinalExamRows(
-        buildFinalExamRows({ currentGrade, finalWeight, targetGrade }),
-        sort
-      ),
-    [currentGrade, finalWeight, sort, targetGrade]
+  const { courses, grades, scope } = useWorkspace()
+  const [selected, setSelected] = useSessionValue<Course['_id'] | null>(
+    'exam.course.' + scope,
+    null,
   )
-
-  const handleCalculate = () => {
-    const current = Number.parseFloat(currentGrade)
-    const weight = parseFloat(finalWeight)
-    const target = Number.parseFloat(targetGrade)
-
-    if (!Number.isFinite(current) || isNaN(weight) || !Number.isFinite(target)) {
-      dispatch({
-        type: 'calculation-error',
-        message: 'Enter a current grade, final exam weight, and target grade.',
-      })
-      return
-    }
-
-    if (weight <= 0 || weight > 100) {
-      dispatch({
-        type: 'calculation-error',
-        message: 'Final exam weight must be greater than 0 and no more than 100.',
-      })
-      return
-    }
-
-    // Formula: target = current * (1 - weight/100) + needed * (weight/100)
-    // needed = (target - current * (1 - weight/100)) / (weight/100)
-    const currentWeight = 1 - weight / 100
-    const needed = (target - current * currentWeight) / (weight / 100)
-
-    dispatch({
-      type: 'calculation-success',
-      result: {
-        neededGrade: needed,
-        isPossible: needed <= 100 && needed >= 0,
-      },
-    })
+  const [draft, setDraft] = useSessionValue<FinalExamValues | null>('exam.draft.' + scope, null)
+  const [sort, setSort] = useSessionValue<SortState<FinalExamSortColumn>>('exam.sort', null)
+  const course = courses.find((c) => c._id === selected)
+  const average =
+    course &&
+    calculateWeightedAverage(grades.filter((g) => g.courseId === course._id).map(gradeToRow))
+  const current = average?.average
+  const weight = average?.totalWeight
+  const values =
+    draft ??
+    (course
+      ? {
+          currentGrade: current == null ? '' : String(Number(current.toFixed(3))),
+          finalWeight: weight && weight < 100 ? String(Number((100 - weight).toFixed(3))) : '',
+          targetGrade: String(course.targetGrade ?? 80),
+        }
+      : blank)
+  const rows = sortFinalExamRows(buildFinalExamRows(values), sort)
+  const final = Number(values.finalWeight)
+  const invalidWeight = !!values.finalWeight && !(final > 0 && final <= 100)
+  const ready = rows.every((r) => r.value && Number.isFinite(Number(r.value))) && !invalidWeight
+  const earned = Number(values.currentGrade) * (1 - final / 100)
+  const needed = ready
+    ? Math.ceil(((Number(values.targetGrade) - earned) * 1000) / final - 1e-9) / 10
+    : null
+  function select(id: Course['_id'] | null) {
+    setSelected(id)
+    setDraft(null)
   }
-
-  const handleReset = () => {
-    dispatch({ type: 'reset' })
-  }
-
   return (
-    <div className="grid items-start gap-4 lg:gap-7 xl:grid-cols-[22.5rem_minmax(0,1fr)] xl:gap-8">
-      <Card className="gap-0 overflow-hidden rounded-xl border-border/70 py-0 lg:rounded-2xl">
-        <CardContent className="space-y-4 p-4 sm:space-y-6 sm:p-6">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-foreground lg:text-2xl">
-              Final Summary
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Calculate the score needed on the final exam to reach your target.
+    <div className="page">
+      <PageHeading title="Final Exam Calculator" />
+      <div className="columns">
+        <section className="panel">
+          <div className="toolbar exam-toolbar">
+            <h2 className="mr-auto">Exam details</h2>
+            {courses.length > 0 && (
+              <div className="exam-source min-w-0 w-64">
+                <CourseDropdown
+                  courses={courses}
+                  selectedCourseId={course?._id ?? null}
+                  onSelectCourse={select}
+                  disabled={false}
+                  placeholder="Load course"
+                />
+              </div>
+            )}
+            {rows.some((row) => row.value) && (
+              <Button variant="outline" onClick={() => select(null)}>
+                <RotateCcw />
+                Reset
+              </Button>
+            )}
+          </div>
+          <div role="table" aria-label="Exam details">
+            <div role="row" className="data-head exam-grid">
+              {(['metric', 'value'] as const).map((col) => (
+                <SortableHeader
+                  key={col}
+                  label={col === 'metric' ? 'Grade component' : 'Value'}
+                  direction={sort?.column === col ? sort.direction : null}
+                  onClick={() => setSort(cycleSort(sort, col))}
+                />
+              ))}
+            </div>
+            {rows.map((row) => (
+              <div role="row" className="data-row exam-grid py-4" key={row.key}>
+                <div role="cell">
+                  <label htmlFor={row.inputId} className="font-semibold">
+                    {row.label}
+                  </label>
+                  <div className="meta" id={row.descriptionId}>
+                    {row.description}
+                  </div>
+                </div>
+                <div role="cell">
+                  <PercentInput
+                    id={row.inputId}
+                    aria-describedby={row.descriptionId}
+                    value={row.value}
+                    placeholder={row.placeholder}
+                    aria-invalid={row.key === 'finalWeight' && invalidWeight}
+                    onChange={(e) =>
+                      setDraft({ ...values, [row.key]: sanitizeNumberInput(e.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          {course && (
+            <p className="grade-help">
+              <Info className="icon" />
+              The initial exam weight assumes the final covers all remaining work. Adjust it to test
+              a different scenario.
             </p>
-          </div>
-
-          {result && (
-            <div className="border-t border-border/70 pt-6">
-              {result.isPossible ? (
-                <div className="space-y-4">
-                  <div className="rounded-sm border border-accent-strong/15 bg-accent-strong/5 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] lg:rounded-sm sm:p-5">
-                    <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-accent-strong lg:text-[0.72rem] sm:tracking-[0.14em]">
-                      Required score
-                    </div>
-                    <div className="mt-3 flex items-baseline gap-3">
-                      <span className="font-display text-5xl font-semibold leading-none text-accent-strong lg:text-6xl">
-                        {result.neededGrade.toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : result.neededGrade > 100 ? (
-                <div className="rounded-sm border border-destructive/25 bg-destructive/5 p-4 lg:rounded-sm sm:p-5">
-                  <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-destructive lg:text-[0.72rem] sm:tracking-[0.14em]">
-                    Not achievable
-                  </div>
-                  <div className="font-display mt-2 text-3xl font-semibold leading-none text-destructive sm:mt-3 lg:text-4xl">
-                    {result.neededGrade.toFixed(1)}%
-                  </div>
-                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                    This exceeds 100% on the final.
-                  </p>
-                </div>
-              ) : (
-                <div className="rounded-sm border border-accent-strong/15 bg-accent-strong/5 p-4 lg:rounded-sm sm:p-5">
-                  <div className="text-[0.64rem] font-semibold uppercase tracking-[0.1em] text-accent-strong lg:text-[0.72rem] sm:tracking-[0.14em]">
-                    Already reached
-                  </div>
-                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                    Even with 0% on the final, you will exceed your target.
-                  </p>
-                </div>
-              )}
-            </div>
           )}
-
-          {invalidMessage && (
-            <div className="rounded-sm border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-              {invalidMessage}
-            </div>
+        </section>
+        <aside className="panel result-panel" aria-live="polite">
+          <h2>Required score</h2>
+          <Gauge
+            ratio={needed === null ? null : needed / 100}
+            value={needed === null ? '–' : Math.max(0, needed).toFixed(1) + '%'}
+            label="On the final"
+          />
+          {invalidWeight ? (
+            <p className="error">Exam weight must be greater than 0% and at most 100%.</p>
+          ) : (
+            <p className="text-ink">
+              {needed === null
+                ? 'Enter your current grade, final weight, and target to see the score you need.'
+                : needed <= 0
+                  ? 'You have already earned enough points for this target.'
+                  : needed > 100
+                    ? 'This target requires extra credit. A perfect final would give you ' +
+                      (earned + final).toFixed(1) +
+                      '%.'
+                    : 'Score at least ' +
+                      needed.toFixed(1) +
+                      '% on your final to finish with ' +
+                      values.targetGrade +
+                      '%.'}
+            </p>
           )}
-
-          <div className="flex gap-2 pt-1 lg:gap-3">
-            <Button onClick={handleCalculate} className="h-10 flex-1 text-sm">
-              <Calculator className="size-4 mr-2" />
-              Calculate
-            </Button>
-            <Button variant="outline" onClick={handleReset} className="h-10 flex-1 text-sm">
-              <RotateCcw className="size-4 mr-2" />
-              Reset
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="gap-0 overflow-hidden rounded-xl border-border/70 py-0 lg:rounded-2xl">
-        <CardContent className="p-0">
-          <div className="border-b border-border/70 px-4 py-4 lg:px-6 lg:py-5">
-            <h2 className="text-xl font-semibold tracking-tight text-foreground lg:text-2xl">
-              Exam Inputs
-            </h2>
-          </div>
-
-          <div className="px-4 py-3 text-xs text-muted-foreground lg:px-6 lg:py-4 lg:text-sm">
-            Enter percentages for your current course grade, final exam weight, and target grade.
-          </div>
-
-          <div className="pb-4 lg:pb-5">
-            <div role="table" aria-label="Final exam inputs" className="w-full">
-              <div
-                role="row"
-                className="grid grid-cols-[minmax(7rem,1.2fr)_minmax(4.5rem,1fr)_1rem] gap-1 border-b border-border/70 px-2 py-2.5 text-[0.6rem] font-semibold uppercase tracking-[0.05em] text-muted-foreground min-[390px]:gap-1.5 sm:px-3 sm:text-[0.64rem] sm:tracking-[0.08em] xl:grid-cols-[minmax(12rem,1.2fr)_minmax(12rem,1fr)_2.5rem] xl:gap-2.5 xl:px-5 xl:py-3.5 xl:text-[0.72rem] xl:tracking-[0.12em] 2xl:gap-3 2xl:tracking-[0.14em]"
-              >
-                <SortableHeader
-                  label="Metric"
-                  direction={sort?.column === 'metric' ? sort.direction : null}
-                  onClick={() => setSort((current) => cycleSort(current, 'metric'))}
-                />
-                <SortableHeader
-                  label="Value"
-                  align="center"
-                  direction={sort?.column === 'value' ? sort.direction : null}
-                  onClick={() => setSort((current) => cycleSort(current, 'value'))}
-                />
-                <span role="columnheader" aria-label="Actions" />
-              </div>
-
-              <div role="rowgroup" className="divide-y divide-border/70">
-                {sortedRows.map((row) => (
-                  <div
-                    key={row.key}
-                    role="row"
-                    className="group grid grid-cols-[minmax(7rem,1.2fr)_minmax(4.5rem,1fr)_1rem] items-center gap-1 px-2 py-2.5 transition-colors hover:bg-muted/45 min-[390px]:gap-1.5 sm:px-3 xl:grid-cols-[minmax(12rem,1.2fr)_minmax(12rem,1fr)_2.5rem] xl:gap-2.5 xl:px-5 xl:py-3.5 2xl:gap-3"
-                  >
-                    <div role="cell">
-                      <div
-                        id={row.labelId}
-                        className="text-sm font-medium text-foreground lg:text-base"
-                      >
-                        {row.label}
-                      </div>
-                      <div
-                        id={row.descriptionId}
-                        className="text-[0.7rem] leading-snug text-muted-foreground lg:text-sm"
-                      >
-                        {row.description}
-                      </div>
-                    </div>
-                    <div
-                      role="cell"
-                      className="relative w-full max-w-[7.5rem] justify-self-center"
-                    >
-                      <Input
-                        id={row.inputId}
-                        aria-labelledby={row.labelId}
-                        aria-describedby={row.descriptionId}
-                        type="text"
-                        inputMode="decimal"
-                        placeholder={row.placeholder}
-                        value={row.value}
-                        onChange={(event) => {
-                          dispatch({
-                            type: row.action,
-                            value: sanitizeNumberInput(event.target.value),
-                          })
-                        }}
-                        className="h-8 rounded-sm border-transparent bg-transparent pr-5 text-center text-xs shadow-none placeholder:text-muted-foreground/70 hover:border-border/70 hover:bg-input/90 focus-visible:bg-input lg:h-9 lg:pr-8 lg:text-sm"
-                      />
-                      <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground lg:right-3 lg:text-sm">
-                        %
-                      </span>
-                    </div>
-                    <span role="cell" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        </aside>
+      </div>
     </div>
   )
 }

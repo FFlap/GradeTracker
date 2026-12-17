@@ -62,6 +62,16 @@ export function getCurrentSemester(semesters: Semester[]) {
   return semesters.find((semester) => semester.isCurrent) ?? null
 }
 
+export function getSemesterFilter(semesters: Semester[], requested: string) {
+  const options = [
+    { value: 'all', label: 'All semesters' },
+    ...sortSemestersForDisplay(semesters).map((s) => ({ value: s._id, label: s.name })),
+  ]
+  if (semesters.length) options.push({ value: 'none', label: 'Unassigned' })
+  const value = options.some((option) => option.value === requested) ? requested : 'all'
+  return { options, value }
+}
+
 export function groupCoursesBySemesterId(courses: Course[]) {
   const map = new Map<string, Course[]>()
   for (const course of courses) {
