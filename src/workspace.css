@@ -5,7 +5,7 @@
   }
   .sidebar {
     @apply sticky top-0 flex h-dvh w-55 flex-col gap-5 overflow-x-hidden overflow-y-auto border-r bg-sidebar px-3 pb-4;
-    transition: width var(--motion);
+    transition: width 220ms var(--ease-standard);
   }
   .sidebar-heading {
     @apply flex min-h-bar items-center justify-between pl-2;
@@ -111,19 +111,20 @@
     @apply relative pl-0;
   }
   .sidebar-heading .brand {
-    @apply min-w-0 overflow-hidden pl-2;
+    @apply absolute pl-2.5;
+    max-width: calc(100% - 2.5rem);
+  }
+  .sidebar-heading .wordmark {
+    @apply overflow-hidden;
   }
   .sidebar-toggle {
-    @apply ml-auto;
+    @apply ml-auto size-10;
   }
   .sidebar-toggle :is(img, span) {
     transition: opacity var(--motion);
   }
   .sidebar[data-collapsed='true'] {
     @apply w-16;
-  }
-  .sidebar[data-collapsed='true'] .sidebar-toggle {
-    @apply size-10;
   }
   /* Keep the mark anchored while the toggle slides in from the right. */
   .sidebar-toggle img {
@@ -133,19 +134,37 @@
   .sidebar-toggle:is(:hover, :focus-visible) img {
     opacity: 0;
   }
-  .sidebar[data-collapsed='true'] .brand,
-  .sidebar[data-collapsed='true'] .nav-heading,
-  .sidebar[data-collapsed='true'] :is(.nav-link, .sidebar-footer .btn) span {
+  .sidebar[data-collapsed='true'] .brand {
     display: none;
   }
-  .sidebar[data-collapsed='true'] :is(.nav-link, .sidebar-footer .btn) {
-    @apply justify-center px-0;
+  /* The rail keeps the same icon column and row heights at every width. */
+  :is(.sidebar .nav-link, .sidebar-footer .btn) {
+    @apply min-w-0 justify-start gap-2.5 overflow-hidden whitespace-nowrap pl-3;
   }
-  .sidebar[data-collapsed='true'] .nav-section + .nav-section {
-    @apply border-t pt-4;
+  .sidebar-footer .btn {
+    padding-left: calc(0.75rem - 1px);
   }
-  .sidebar[data-collapsed='true'] nav {
-    @apply gap-4;
+  :is(.sidebar .nav-link, .sidebar-footer .btn) svg {
+    @apply shrink-0;
+  }
+  :is(.sidebar .nav-link, .sidebar-footer .btn) span {
+    @apply overflow-hidden;
+  }
+  .nav-heading {
+    @apply min-w-0 overflow-hidden whitespace-nowrap px-3 transition-opacity;
+  }
+  .sidebar[data-collapsed='true'] .nav-heading {
+    opacity: 0;
+  }
+  .nav-section + .nav-section {
+    @apply relative;
+  }
+  .nav-section + .nav-section::before {
+    content: '';
+    @apply absolute -top-0.5 inset-x-1 h-px bg-border opacity-0 transition-opacity;
+  }
+  .sidebar[data-collapsed='true'] .nav-section + .nav-section::before {
+    opacity: 1;
   }
 }
 @media (width < 54rem) {
