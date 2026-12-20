@@ -343,7 +343,7 @@
     @apply max-w-20 font-medium;
   }
   .assignment-grade input {
-    @apply border-border bg-card font-semibold text-foreground hover:border-faint focus:border-ring;
+    @apply font-semibold text-foreground;
   }
   .assignment-actions {
     @apply justify-self-end;
@@ -779,9 +779,6 @@
   }
   .assignment-grid .mobile-label {
     @apply mb-1 block text-xs text-muted-foreground;
-  }
-  .assignment-weight input {
-    @apply border-border;
   }
 }
 @container wrap (width < 18rem) {

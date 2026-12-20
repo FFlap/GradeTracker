@@ -197,6 +197,10 @@ export function MenuItem({
   )
 }
 
+export function Unavailable() {
+  return <span className="font-medium tracking-normal text-muted-foreground">N/A</span>
+}
+
 export function PageHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="page-heading">

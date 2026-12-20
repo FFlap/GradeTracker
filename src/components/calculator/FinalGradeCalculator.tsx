@@ -190,7 +190,7 @@ export function FinalGradeCalculator() {
           <h2>Required score</h2>
           <Gauge
             ratio={needed === null ? null : needed / 100}
-            value={needed === null ? '–' : Math.max(0, needed).toFixed(1) + '%'}
+            value={needed === null ? null : Math.max(0, needed).toFixed(1) + '%'}
             label="On the final"
           />
           {invalidWeight ? (

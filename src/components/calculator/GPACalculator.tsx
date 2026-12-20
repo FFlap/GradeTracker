@@ -5,7 +5,7 @@ import { RotateCcw, Info, Plus, SlidersHorizontal, Trash2, Undo2 } from 'lucide-
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { SortableHeader } from '@/components/SortableHeader'
-import { Editor, PageHeading } from '@/components/ui/surfaces'
+import { Editor, PageHeading, Unavailable } from '@/components/ui/surfaces'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { useSessionValue } from '@/hooks/useSessionValue'
 import {
@@ -126,7 +126,7 @@ export function calculateGPAResult(
 }
 
 const gradeChoices = [
-  { value: '', label: '–' },
+  { value: '', label: 'N/A' },
   ...GRADE_OPTIONS.map((grade) => ({ value: grade, label: grade })),
 ]
 
@@ -321,17 +321,17 @@ export function GPACalculator() {
           </div>
           <Gauge
             ratio={result && max ? result.gpa / max : null}
-            value={result ? result.gpa.toFixed(2) : '–'}
+            value={result ? result.gpa.toFixed(2) : null}
             label={'GPA out of ' + max.toFixed(1)}
           />
           <dl className="metric-list" aria-live="polite">
             <div>
               <dt>Graded credits</dt>
-              <dd>{result ? Number(result.totalCredits.toFixed(2)) : '–'}</dd>
+              <dd>{result ? Number(result.totalCredits.toFixed(2)) : <Unavailable />}</dd>
             </div>
             <div>
               <dt>Grade points</dt>
-              <dd>{result ? Number(result.totalPoints.toFixed(2)) : '–'}</dd>
+              <dd>{result ? Number(result.totalPoints.toFixed(2)) : <Unavailable />}</dd>
             </div>
           </dl>
           {rows.some((r) => r.credits && !(Number(r.credits) > 0)) && (

@@ -6,7 +6,7 @@ import { CourseEditor } from '@/components/CourseEditor'
 import { SortableHeader } from '@/components/SortableHeader'
 import { Button } from '@/components/ui/button'
 import { TermEditor } from '@/components/TermEditor'
-import { PageHeading } from '@/components/ui/surfaces'
+import { PageHeading, Unavailable } from '@/components/ui/surfaces'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { useSessionValue } from '@/hooks/useSessionValue'
 import {
@@ -203,7 +203,7 @@ function SemestersPage() {
                             </div>
                             <span role="cell">{getCourseCredits(course)}</span>
                             <span role="cell" className="font-medium">
-                              {percent === null ? '–' : percent.toFixed(1) + '%'}{' '}
+                              {percent === null ? <Unavailable /> : percent.toFixed(1) + '%'}{' '}
                               {percent !== null && (
                                 <span className="meta">{getCourseLetter(course, percent)}</span>
                               )}
@@ -231,7 +231,7 @@ function SemestersPage() {
                     <span>{rows.reduce((n, c) => n + getCourseCredits(c), 0)} credits</span>
                     <span>
                       Term GPA{' '}
-                      <b className="ml-1 text-foreground">{gpa === null ? '–' : gpa.toFixed(2)}</b>
+                      <b className="ml-1 text-foreground">{gpa?.toFixed(2) ?? <Unavailable />}</b>
                     </span>
                   </div>
                 )}
@@ -242,7 +242,7 @@ function SemestersPage() {
         <aside className="panel result-panel">
           <h2>Academic summary</h2>
           <div className="stack gap-1">
-            <span className="number">{summary.gpa === null ? '–' : summary.gpa.toFixed(2)}</span>
+            <span className="number">{summary.gpa?.toFixed(2) ?? <Unavailable />}</span>
             <span className="meta">Cumulative GPA</span>
           </div>
           <dl className="metric-list border-t pt-5">

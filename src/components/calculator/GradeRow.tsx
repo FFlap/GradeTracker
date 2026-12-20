@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, ClipboardList, Copy, FileText, Trash2 } from 'lucide-react'
+import { BookOpen, ClipboardList, Copy, FileText, Pencil, Trash2 } from 'lucide-react'
 import { Input, NameInput } from '@/components/ui/input'
 import { Menu, MenuItem } from '@/components/ui/surfaces'
 import { DatePicker } from './DatePicker'
@@ -77,7 +77,7 @@ export function GradeRow({
                       : 'Percentage of the course grade'
                   }
                   className="inline-input text-center"
-                  placeholder={grade ? '–' : '%'}
+                  placeholder={grade ? undefined : '%'}
                   inputMode={grade ? 'text' : 'decimal'}
                   value={raw}
                   onFocus={(e) => {
@@ -97,6 +97,12 @@ export function GradeRow({
                     })
                   }
                 />
+                {grade && !raw && (
+                  <Pencil
+                    aria-hidden="true"
+                    className="pointer-events-none absolute size-3.5 justify-self-center text-faint"
+                  />
+                )}
                 {!!raw && <span aria-hidden="true">{grade && error ? raw : displayed}</span>}
               </span>
             </label>

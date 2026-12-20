@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Unavailable } from '@/components/ui/surfaces'
 
 export function Gauge({
   ratio,
@@ -6,7 +7,7 @@ export function Gauge({
   label,
 }: {
   ratio: number | null
-  value: string
+  value: string | null
   label: string
 }) {
   const id = useId()
@@ -54,7 +55,7 @@ export function Gauge({
         )}
       </svg>
       <div>
-        <strong>{value}</strong>
+        <strong>{value ?? <Unavailable />}</strong>
         <span className="meta">{label}</span>
       </div>
     </div>

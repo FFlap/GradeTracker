@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Lightbulb, SlidersHorizontal, Target } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PercentInput } from '@/components/ui/input'
+import { Unavailable } from '@/components/ui/surfaces'
 import { Gauge } from './Charts'
 import { GradeTable } from './GradeTable'
 import {
@@ -70,13 +71,13 @@ export function GradeCalculator(sheet: GradeSheet) {
         <div className="summary-data">
           <Gauge
             ratio={average == null ? null : average / 100}
-            value={average == null ? '–' : average.toFixed(1) + '%'}
+            value={average == null ? null : average.toFixed(1) + '%'}
             label="Current grade"
           />
           <dl className="metric-list">
             <div>
               <dt>Letter grade</dt>
-              <dd>{result?.averageOnCompletedWorkLetter ?? '–'}</dd>
+              <dd>{result?.averageOnCompletedWorkLetter ?? <Unavailable />}</dd>
             </div>
             <div>
               <dt>Graded weight</dt>
@@ -85,8 +86,14 @@ export function GradeCalculator(sheet: GradeSheet) {
             <div>
               <dt>Points earned</dt>
               <dd>
-                {result ? result.overallCoursePercentSoFar.toFixed(1) : '–'}{' '}
-                <span className="font-normal text-muted-foreground">/ 100</span>
+                {result ? (
+                  <>
+                    {result.overallCoursePercentSoFar.toFixed(1)}{' '}
+                    <span className="font-normal text-muted-foreground">/ 100</span>
+                  </>
+                ) : (
+                  <Unavailable />
+                )}
               </dd>
             </div>
           </dl>
