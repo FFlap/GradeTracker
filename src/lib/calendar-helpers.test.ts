@@ -56,12 +56,12 @@ describe('schedule date helpers', () => {
 
   it('formats ranges, including ranges across years', () => {
     expect(formatRangeLabel('2026-05-08', '2026-05-15')).toBe(
-      'May 8 – May 15, 2026'
+      'May 8 to May 15, 2026'
     )
     expect(formatRangeLabel('2026-12-31', '2027-01-07')).toBe(
-      'Dec 31, 2026 – Jan 7, 2027'
+      'Dec 31, 2026 to Jan 7, 2027'
     )
-    expect(formatRangeLabel('bad', '2027-01-07')).toBe('bad–2027-01-07')
+    expect(formatRangeLabel('bad', '2027-01-07')).toBe('bad to 2027-01-07')
   })
 })
 

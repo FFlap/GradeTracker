@@ -10,6 +10,10 @@ export interface GradeRow {
   weight: string
 }
 
+export function hasAssignmentData(row: GradeRow) {
+  return Boolean(row.assignment.trim() || row.date || row.grade || row.weight)
+}
+
 export interface CalculationResult {
   averageOnCompletedWork: number
   averageOnCompletedWorkLetter: string

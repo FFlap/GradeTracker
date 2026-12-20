@@ -88,13 +88,13 @@ export function formatDayLabel(iso: string) {
 export function formatRangeLabel(startISO: string, endISO: string) {
   const start = parseISODate(startISO)
   const end = parseISODate(endISO)
-  if (!start || !end) return `${startISO}–${endISO}`
+  if (!start || !end) return `${startISO} to ${endISO}`
 
   const sameYear = start.getFullYear() === end.getFullYear()
   const startLabel = sameYear
     ? shortMonthDayFormatter.format(start)
     : shortDateFormatter.format(start)
-  return `${startLabel} – ${shortDateFormatter.format(end)}`
+  return `${startLabel} to ${shortDateFormatter.format(end)}`
 }
 
 export function getDatePlusDaysISO(

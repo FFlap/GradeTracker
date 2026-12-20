@@ -1,6 +1,10 @@
-import { useMemo, useState } from 'react'
-
+import { useEffect, useRef, useState } from 'react'
+import { Check, Info, ListFilter, Plus, Undo2 } from 'lucide-react'
 import { SortableHeader } from '@/components/SortableHeader'
+import { Button } from '@/components/ui/button'
+import { Menu, MenuItem } from '@/components/ui/surfaces'
+import type { GradeSheet } from './GradeCalculator'
+import { useSessionValue } from '@/hooks/useSessionValue'
 import {
   compareDates,
   compareNumbers,
@@ -11,112 +15,210 @@ import {
   toTimestamp,
   type SortState,
 } from '@/lib/table-sorting'
+import { GradeRow, isGraded } from './GradeRow'
+import { hasAssignmentData, parseGradeInput, type GradeRow as Row } from './types'
 
-import { GradeRow } from './GradeRow'
-import { parseGradeInput, type GradeRow as GradeRowType } from './types'
+const labels = { assignment: 'Assignment', date: 'Due date', weight: 'Weight', grade: 'Grade' }
+type Column = keyof typeof labels
+const columns = Object.keys(labels) as Column[]
+const statuses = ['All', 'Graded', 'Pending'] as const
+type Filter = (typeof statuses)[number]
 
-type GradeTableSortColumn = 'assignment' | 'date' | 'grade' | 'weight'
-
-interface GradeTableProps {
-  rows: GradeRowType[]
-  onUpdateRow: (id: string, field: keyof GradeRowType, value: string) => void
-  onDeleteRow: (id: string) => void
+function sortRows(rows: Row[], sort: SortState<Column>) {
+  if (!sort) return rows
+  switch (sort.column) {
+    case 'assignment':
+      return stableSort(rows, sort.direction, (row) => row.assignment, compareText)
+    case 'date':
+      return stableSort(rows, sort.direction, (row) => toTimestamp(row.date), compareDates)
+    case 'grade':
+      return stableSort(rows, sort.direction, (row) => parseGradeInput(row.grade), compareNumbers)
+    case 'weight':
+      return stableSort(rows, sort.direction, (row) => toFiniteNumber(row.weight), compareNumbers)
+  }
 }
 
-export function GradeTable({
-  rows,
-  onUpdateRow,
-  onDeleteRow,
-}: GradeTableProps) {
-  const [sort, setSort] = useState<SortState<GradeTableSortColumn>>(null)
-  const sortedRows = useMemo(() => {
-    if (!sort) return rows
-
-    switch (sort.column) {
-      case 'assignment':
-        return stableSort(
-          rows,
-          sort.direction,
-          (row) => row.assignment,
-          compareText
-        )
-      case 'date':
-        return stableSort(
-          rows,
-          sort.direction,
-          (row) => toTimestamp(row.date),
-          compareDates
-        )
-      case 'grade':
-        return stableSort(
-          rows,
-          sort.direction,
-          (row) => parseGradeInput(row.grade),
-          compareNumbers
-        )
-      case 'weight':
-        return stableSort(
-          rows,
-          sort.direction,
-          (row) => toFiniteNumber(row.weight),
-          compareNumbers
-        )
+export function GradeTable({ id, name, rows, changeRow, deleteRow }: GradeSheet) {
+  const [sort, setSort] = useSessionValue<SortState<Column>>('sort.' + id, null)
+  const [filter, setFilter] = useSessionValue<Filter>('filter.' + id, 'All')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [deleted, setDeleted] = useState<Row[]>([])
+  const [focusId, setFocusId] = useState('')
+  const table = useRef<HTMLElement>(null)
+  const visible = sortRows(
+    rows.filter(
+      (row) =>
+        editing === row.id ||
+        filter === 'All' ||
+        (hasAssignmentData(row) && (filter === 'Graded') === isGraded(row)),
+    ),
+    sort,
+  )
+  const total = Number(rows.reduce((sum, row) => sum + (parseFloat(row.weight) || 0), 0).toFixed(3))
+  const count = rows.filter(isGraded).length
+  const assignments = rows.filter(hasAssignmentData).length
+  useEffect(() => {
+    if (!deleted.length) return
+    const timer = setTimeout(() => setDeleted([]), 8000)
+    return () => clearTimeout(timer)
+  }, [deleted])
+  useEffect(() => {
+    if (!focusId) return
+    const input = table.current?.querySelector<HTMLTextAreaElement>(
+      '[data-row="' + focusId + '"] textarea',
+    )
+    if (input) {
+      input.focus()
+      input.select()
+      setFocusId('')
     }
-  }, [rows, sort])
+  }, [focusId, rows])
 
-  const getDirection = (column: GradeTableSortColumn) =>
-    sort?.column === column ? sort.direction : null
-
+  function add(row?: Row) {
+    const next = {
+      id: crypto.randomUUID(),
+      assignment: row ? row.assignment + ' copy' : '',
+      date: row?.date ?? '',
+      weight: row?.weight ?? '',
+      grade: row?.grade ?? '',
+    }
+    setFilter('All')
+    changeRow(next)
+    setFocusId(next.id)
+  }
+  function onSort(column: Column) {
+    setSort((current) => cycleSort(current, column))
+  }
   return (
-    <div>
-      <div>
-        <div role="table" aria-label="Assignments" className="w-full">
-          <div role="row" className="grid grid-cols-[minmax(4.25rem,1fr)_3.8rem_2.5rem_2.625rem_1rem] gap-1 border-b border-border/70 px-2 py-2.5 text-[0.6rem] font-semibold uppercase tracking-[0.05em] text-muted-foreground min-[390px]:grid-cols-[minmax(5rem,1.35fr)_minmax(5.25rem,1.25fr)_minmax(3.2rem,0.95fr)_minmax(3.4rem,0.95fr)_1.5rem] min-[390px]:gap-1.5 sm:px-3 sm:text-[0.64rem] sm:tracking-[0.08em] xl:grid-cols-[minmax(12rem,1.35fr)_minmax(8.5rem,1.25fr)_minmax(5.25rem,0.95fr)_minmax(5.75rem,0.95fr)_2rem] xl:gap-2.5 xl:px-5 xl:py-3.5 xl:text-[0.72rem] xl:tracking-[0.12em] 2xl:gap-3 2xl:tracking-[0.14em]">
-            <SortableHeader
-              label="Assignment"
-              direction={getDirection('assignment')}
-              className="pl-1.5 lg:pl-2.5"
-              onClick={() => setSort((current) => cycleSort(current, 'assignment'))}
-            />
-            <SortableHeader
-              label="Date"
-              direction={getDirection('date')}
-              align="center"
-              onClick={() => setSort((current) => cycleSort(current, 'date'))}
-            />
-            <SortableHeader
-              label="Grade"
-              direction={getDirection('grade')}
-              align="center"
-              onClick={() => setSort((current) => cycleSort(current, 'grade'))}
-            />
-            <SortableHeader
-              label="Weight"
-              direction={getDirection('weight')}
-              align="center"
-              onClick={() => setSort((current) => cycleSort(current, 'weight'))}
-            />
-            <span role="columnheader" aria-label="Actions"></span>
-          </div>
-
-          <div role="rowgroup" className="divide-y divide-border/60">
-            {sortedRows.map((row) => (
-              <div
-                key={row.id}
-                role="row"
-                className="px-3 py-2.5 transition-colors hover:bg-muted/45 lg:px-5 lg:py-3.5"
-              >
-                <GradeRow
-                  row={row}
-                  onUpdate={onUpdateRow}
-                  onDelete={onDeleteRow}
-                  showDelete={rows.length > 1}
-                />
-              </div>
+    <section className="panel grades" ref={table}>
+      <div className="toolbar">
+        <h2>Assignments</h2>
+        <div className="cluster">
+          <Menu
+            label="Filter assignments"
+            trigger={
+              <Button variant="outline" size="sm" aria-label={'Filter assignments, ' + filter}>
+                <ListFilter />
+                <span className={filter === 'All' ? 'hide-small' : ''}>
+                  {filter === 'All' ? 'Filter' : filter}
+                </span>
+              </Button>
+            }
+          >
+            {statuses.map((status) => (
+              <MenuItem key={status} onSelect={() => setFilter(status)}>
+                {status === 'All' ? 'All assignments' : status}
+                {status === filter && <Check className="ml-auto" />}
+              </MenuItem>
             ))}
-          </div>
+            <div className="mobile-sort">
+              {columns.map((col) => (
+                <MenuItem key={col} onSelect={() => onSort(col)}>
+                  Sort by {labels[col].toLowerCase()}{' '}
+                  {sort?.column === col && (sort.direction === 'asc' ? '↑' : '↓')}
+                </MenuItem>
+              ))}
+            </div>
+          </Menu>
+          <Button size="sm" onClick={() => add()} aria-label="Add assignment">
+            <Plus />
+            Add<span className="hide-small -ml-1">assignment</span>
+          </Button>
         </div>
       </div>
-    </div>
+      <div
+        role="table"
+        onFocus={(e) =>
+          setEditing(e.target.closest<HTMLElement>('[data-row]')?.dataset.row ?? null)
+        }
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setEditing(null)
+        }}
+        aria-label={name + ' assignments'}
+      >
+        <div role="row" className="data-head assignment-grid">
+          {columns.map((col) => (
+            <SortableHeader
+              key={col}
+              className={col === 'date' ? 'date-heading' : undefined}
+              label={labels[col]}
+              align={col === 'weight' || col === 'grade' ? 'center' : 'left'}
+              direction={sort?.column === col ? sort.direction : null}
+              onClick={() => onSort(col)}
+            />
+          ))}
+          <span role="columnheader" className="status-heading text-center">
+            Status
+          </span>
+          <span role="columnheader" className="sr-only">
+            Actions
+          </span>
+        </div>
+        {visible.map((row) => (
+          <GradeRow
+            key={row.id}
+            row={row}
+            onChange={changeRow}
+            onCopy={() => add(row)}
+            onRemove={() => {
+              deleteRow(row.id)
+              setDeleted((prev) => [...prev, row])
+            }}
+          />
+        ))}
+      </div>
+      {!visible.length && (
+        <div className="empty border-t">
+          {filter !== 'All' ? (
+            <>
+              No {filter.toLowerCase()} assignments.
+              <Button variant="link" onClick={() => setFilter('All')}>
+                Show all
+              </Button>
+            </>
+          ) : (
+            <>
+              <h3>Add your first assignment</h3>
+              <p className="meta">You can add the grade later.</p>
+            </>
+          )}
+        </div>
+      )}
+      {assignments > 0 && (
+        <div className="footline">
+          <span>
+            {count} of {assignments} graded
+          </span>
+          <span className={total > 100 ? 'text-destructive' : ''}>
+            Total weight <strong className="ml-1">{total}%</strong>
+          </span>
+        </div>
+      )}
+      {total > 100 && (
+        <p className="error mx-panel mb-4" role="alert">
+          Assignment weights exceed 100%.
+        </p>
+      )}
+      {deleted.length > 0 && (
+        <div className="toast" role="status">
+          {deleted.length === 1 ? 'Assignment deleted' : deleted.length + ' assignments deleted'}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              deleted.forEach(changeRow)
+              setDeleted([])
+            }}
+          >
+            <Undo2 />
+            Undo
+          </Button>
+        </div>
+      )}
+      <p className="grade-help">
+        <Info className="icon" />
+        Enter grades as percentages, points (17/20), or letters (A-).
+      </p>
+    </section>
   )
 }

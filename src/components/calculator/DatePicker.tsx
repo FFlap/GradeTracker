@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const POPOVER_WIDTH = 256
 const POPOVER_GAP = 4
+const VIEWPORT_INSET = 8
 
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
 const readableFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'long',
+  month: 'short',
   day: 'numeric',
   year: 'numeric',
 })
@@ -89,15 +89,15 @@ export function DatePicker({ value, onChange, placeholder = 'Pick date' }: DateP
     const update = () => {
       const trigger = triggerRef.current
       const popover = popoverRef.current
-      if (!trigger) return
+      if (!trigger || !popover) return
       const rect = trigger.getBoundingClientRect()
-      const height = popover?.offsetHeight ?? 300
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - 8))
+      const maxLeft = window.innerWidth - popover.offsetWidth - VIEWPORT_INSET
+      const maxTop = window.innerHeight - popover.offsetHeight - VIEWPORT_INSET
+      const left = Math.max(VIEWPORT_INSET, Math.min(rect.left, maxLeft))
       const below = rect.bottom + POPOVER_GAP
-      const top =
-        below + height > window.innerHeight - 8 && rect.top - POPOVER_GAP - height > 8
-          ? rect.top - POPOVER_GAP - height
-          : below
+      const above = rect.top - POPOVER_GAP - popover.offsetHeight
+      const preferred = below > maxTop && above >= VIEWPORT_INSET ? above : below
+      const top = Math.max(VIEWPORT_INSET, Math.min(preferred, maxTop))
       setPosition({ top, left })
     }
     update()
@@ -161,26 +161,11 @@ export function DatePicker({ value, onChange, placeholder = 'Pick date' }: DateP
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label={selected ? `Date: ${readableFormatter.format(selected)}` : placeholder}
-        className={`flex h-8 w-full items-center rounded-sm border bg-transparent pl-6 pr-1.5 text-left text-xs shadow-none transition-colors hover:border-border/70 hover:bg-input/90 focus-visible:border-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground/70 lg:h-9 lg:pl-9 lg:pr-9 lg:text-sm ${
-          isOpen ? 'border-foreground/70 bg-input' : 'border-transparent'
-        }`}
+        className="date-btn"
       >
-        <span className={selected ? 'truncate text-foreground' : 'truncate text-muted-foreground/70'}>
-          {selected ? readableFormatter.format(selected) : placeholder}
-        </span>
+        <CalendarDays className="icon" />
+        {selected ? readableFormatter.format(selected) : placeholder}
       </button>
-      <CalendarDays className="pointer-events-none absolute left-1.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/70 lg:left-3 lg:size-4" />
-      {selected && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          className="absolute right-1 top-1/2 size-6 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:bg-muted/45 hover:text-foreground lg:right-2 lg:size-7"
-          aria-label="Clear date"
-          title="Clear date"
-        >
-          <X className="mx-auto size-3.5 lg:size-4" />
-        </button>
-      )}
 
       {isOpen &&
         createPortal(
@@ -191,10 +176,9 @@ export function DatePicker({ value, onChange, placeholder = 'Pick date' }: DateP
             style={{
               top: position?.top ?? 0,
               left: position?.left ?? 0,
-              width: POPOVER_WIDTH,
               visibility: position ? 'visible' : 'hidden',
             }}
-            className="fixed z-50 rounded-sm border border-border/80 bg-popover p-2 text-popover-foreground shadow-lg"
+            className="popup date-popup fixed max-h-[calc(100dvh-1rem)] w-64 animate-enter overflow-y-auto p-2"
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 event.preventDefault()
@@ -226,13 +210,22 @@ export function DatePicker({ value, onChange, placeholder = 'Pick date' }: DateP
 
             <div className="grid grid-cols-7 pb-1">
               {WEEKDAYS.map((day) => (
-                <span key={day} aria-hidden="true" className="flex h-7 items-center justify-center text-xs font-medium text-muted-foreground">
+                <span
+                  key={day}
+                  aria-hidden="true"
+                  className="flex h-7 items-center justify-center text-xs font-medium text-muted-foreground"
+                >
                   {day}
                 </span>
               ))}
             </div>
 
-            <div ref={gridRef} role="grid" className="grid grid-cols-7 gap-y-0.5" onKeyDown={handleGridKeyDown}>
+            <div
+              ref={gridRef}
+              role="grid"
+              className="grid grid-cols-7 gap-y-0.5"
+              onKeyDown={handleGridKeyDown}
+            >
               {days.map((day) => {
                 const iso = toISO(day)
                 const isSelected = iso === value
@@ -289,7 +282,7 @@ export function DatePicker({ value, onChange, placeholder = 'Pick date' }: DateP
               </button>
             </div>
           </div>,
-          document.body
+          document.body,
         )}
     </div>
   )
